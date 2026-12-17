@@ -18,7 +18,7 @@ WHERE MaHV = N'HV000001';
 
 -- 2. Quyền check-in (nếu có bản perf/function; nếu chưa, dùng real function với data chính)
 SELECT HasRight, MaDKG, MaGoi, LyDo
-FROM dbo.fn_KiemTraQuyenCheckIn(N'HV0001', '2026-12-20T09:00:00');
+FROM dbo.fn_KiemTraQuyenCheckIn(N'HV0001', N'CN001', '2026-12-20T09:00:00');
 
 -- 3. Check-in theo tháng/CN (partitioned) vs không lọc thời gian
 -- Cách A: lọc tháng (có thể Partition Elimination)

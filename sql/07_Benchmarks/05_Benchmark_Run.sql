@@ -30,7 +30,7 @@ PRINT '=== Q2 Check-in permission (real function; DANGKYGOI seed may be 0 -> fix
 SET STATISTICS IO ON;
 SET STATISTICS TIME ON;
 SELECT HasRight, MaDKG, MaGoi, LyDo
-FROM dbo.fn_KiemTraQuyenCheckIn(N'HV0001', '2026-12-20T09:00:00');
+FROM dbo.fn_KiemTraQuyenCheckIn(N'HV0001', N'CN001', '2026-12-20T09:00:00');
 SET STATISTICS IO OFF;
 SET STATISTICS TIME OFF;
 GO

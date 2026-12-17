@@ -18,13 +18,14 @@ GO
 
 -- =====================================================================
 -- 8.1 Kiểm tra quyền Check-in (Function)
--- Input: @MaHV, @ThoiDiem
+-- Input: @MaHV, @MaCN, @ThoiDiem
 -- Output: HasRight, MaDKG, MaGoi, LyDo
 -- =====================================================================
 DECLARE @MaHV_CheckIn CHAR(10) = N'HV0001';
+DECLARE @MaCN_CheckIn CHAR(5) = N'CN001';
 DECLARE @ThoiDiem_CheckIn DATETIME2 = SYSDATETIME();
 
-SELECT * FROM dbo.fn_KiemTraQuyenCheckIn(@MaHV_CheckIn, @ThoiDiem_CheckIn);
+SELECT * FROM dbo.fn_KiemTraQuyenCheckIn(@MaHV_CheckIn, @MaCN_CheckIn, @ThoiDiem_CheckIn);
 GO
 
 -- =====================================================================

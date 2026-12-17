@@ -6,7 +6,8 @@
 -- Giả định: LICHHENPT chưa có cột thời lượng/kết thúc, nên SP nhận
 --          @ThoiLuongPhut (mặc định 60) để tính khoảng chồng lấn.
 --          Đây là giả định cấu hình, cần nhóm xác nhận thời lượng chuẩn.
--- Trạng thái: SOURCE ONLY — chưa deploy; chờ review/phê duyệt.
+-- Trạng thái: ĐÃ DEPLOY. Sửa 2026-12-17: bổ sung RB26 (chi nhánh Đang hoạt động,
+--   buổi tập kết thúc trước GioDong) và RB27 (PT có CONGTAC tại chi nhánh vào ngày tập).
 -- =====================================================================
 -- Input:
 --   @MaDKG CHAR(10), @MaPT CHAR(10), @MaCN CHAR(5),
@@ -16,7 +17,8 @@
 --       53003 gói không phải PT 1-1; 53004 không còn buổi;
 --       53005 PT không tồn tại; 53006 chi nhánh không tồn tại;
 --       53007 ngoài giờ chi nhánh; 53008 chồng lấn lịch;
---       53009 không lấy được khóa PT; 53010 lỗi bọc transaction.
+--       53009 không lấy được khóa PT; 53010 lỗi bọc transaction;
+--       53011 chi nhánh không hoạt động; 53012 PT không công tác tại CN (RB27).
 -- =====================================================================
 
 USE FitLifeHub;
@@ -54,6 +56,7 @@ BEGIN
             @LoaiGoi NVARCHAR(20),
             @GioMo TIME,
             @GioDong TIME,
+            @TrangThaiCN NVARCHAR(20),
             @EndTap DATETIME2 = DATEADD(MINUTE, @ThoiLuongPhut, @NgayGioTap);
 
     BEGIN TRY
@@ -109,12 +112,32 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM dbo.CHINHANH WHERE MaCN = @MaCN)
             THROW 53006, N'Chi nhánh (MaCN) không tồn tại.', 1;
 
-        SELECT @GioMo = GioMo, @GioDong = GioDong
+        SELECT @GioMo = GioMo, @GioDong = GioDong, @TrangThaiCN = TrangThai
         FROM dbo.CHINHANH
         WHERE MaCN = @MaCN;
 
-        IF CAST(@NgayGioTap AS TIME) < @GioMo OR CAST(@NgayGioTap AS TIME) > @GioDong
+        -- RB26: chi nhánh phải đang hoạt động.
+        IF @TrangThaiCN <> N'Đang hoạt động'
+            THROW 53011, N'Chi nhánh không ở trạng thái Đang hoạt động.', 1;
+
+        -- RB26: giờ tập nằm trong khung GioMo – GioDong (cả giờ bắt đầu và giờ kết thúc buổi).
+        IF CAST(@NgayGioTap AS TIME) < @GioMo
+           OR CAST(@NgayGioTap AS TIME) > @GioDong
+           OR CAST(@EndTap AS DATE) <> CAST(@NgayGioTap AS DATE)
+           OR CAST(@EndTap AS TIME) > @GioDong
             THROW 53007, N'Thoi diem dat lich ngoai gio hoat dong cua chi nhanh.', 1;
+
+        -- RB27: tại ngày tập, PT phải có dòng CONGTAC ở đúng chi nhánh của lịch hẹn
+        --       (NgayBD <= ngày tập và (NgayKT IS NULL hoặc ngày tập <= NgayKT)).
+        IF NOT EXISTS (
+            SELECT 1
+            FROM dbo.CONGTAC ct
+            WHERE ct.MaNV = @MaPT
+              AND ct.MaCN = @MaCN
+              AND ct.NgayBD <= CAST(@NgayGioTap AS DATE)
+              AND (ct.NgayKT IS NULL OR CAST(@NgayGioTap AS DATE) <= ct.NgayKT)
+        )
+            THROW 53012, N'PT không công tác tại chi nhánh này vào ngày tập (RB27).', 1;
 
         IF EXISTS (
             SELECT 1

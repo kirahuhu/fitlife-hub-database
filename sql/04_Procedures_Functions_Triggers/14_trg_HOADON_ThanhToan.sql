@@ -76,7 +76,7 @@ BEGIN
                 d.MaGoi,
                 @MaHD,
                 @NgayBD,
-                DATEADD(MONTH, g.ThoiHan, @NgayBD),
+                DATEADD(DAY, g.ThoiHan, @NgayBD), -- FIX: ThoiHan tính theo NGÀY
                 CASE WHEN g.LoaiGoi = N'PT 1-1' THEN gp.SoBuoiPT ELSE NULL END,
                 d.DonGia,
                 N'Đang hoạt động'

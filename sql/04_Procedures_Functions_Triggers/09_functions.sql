@@ -12,53 +12,45 @@ SET ANSI_NULLS ON;
 SET NOCOUNT ON;
 GO
 
+-- fn_KiemTraQuyenCheckIn — RB32
+-- Sửa 2026-12-17: bổ sung tham số @MaCN. RB32 yêu cầu "chi nhánh MaCN đang cung cấp
+--   dịch vụ của gói đó" (CHINHANH_TIENICH), bản cũ không kiểm tra chi nhánh.
+--   Ánh xạ miền: LoaiGoi 'PT 1-1' <-> TienIch 'PT'; các loại khác trùng tên.
+--   @MaCN = NULL: bỏ qua kiểm tra chi nhánh (tra cứu quyền chung, không dùng khi check-in).
+--   Thay 4 subquery lặp bằng 1 OUTER APPLY TOP(1) (seek IX_DANGKYGOI_*).
 CREATE OR ALTER FUNCTION dbo.fn_KiemTraQuyenCheckIn
 (
     @MaHV CHAR(10),
+    @MaCN CHAR(5),
     @ThoiDiem DATETIME2
 )
 RETURNS TABLE
 AS
 RETURN
 SELECT
-    CASE WHEN EXISTS (
-        SELECT 1
-        FROM dbo.DANGKYGOI k
-        JOIN dbo.GOIDICHVU p ON p.MaGoi = k.MaGoi
-        WHERE k.MaHV = @MaHV
-          AND k.TrangThai = N'Đang hoạt động'
-          AND k.NgayBD <= CAST(@ThoiDiem AS DATE)
-          AND k.NgayHetHan > CAST(@ThoiDiem AS DATE)
-          AND p.TrangThaiKD = N'Đang kinh doanh'
-    ) THEN 1 ELSE 0 END AS HasRight,
-    (SELECT TOP 1 k.MaDKG
-     FROM dbo.DANGKYGOI k
-     JOIN dbo.GOIDICHVU p ON p.MaGoi = k.MaGoi
-     WHERE k.MaHV = @MaHV
-       AND k.TrangThai = N'Đang hoạt động'
-       AND k.NgayBD <= CAST(@ThoiDiem AS DATE)
-       AND k.NgayHetHan > CAST(@ThoiDiem AS DATE)
-       AND p.TrangThaiKD = N'Đang kinh doanh'
-     ORDER BY k.NgayBD DESC, k.MaDKG) AS MaDKG,
-    (SELECT TOP 1 k.MaGoi
-     FROM dbo.DANGKYGOI k
-     JOIN dbo.GOIDICHVU p ON p.MaGoi = k.MaGoi
-     WHERE k.MaHV = @MaHV
-       AND k.TrangThai = N'Đang hoạt động'
-       AND k.NgayBD <= CAST(@ThoiDiem AS DATE)
-       AND k.NgayHetHan > CAST(@ThoiDiem AS DATE)
-       AND p.TrangThaiKD = N'Đang kinh doanh'
-     ORDER BY k.NgayBD DESC, k.MaDKG) AS MaGoi,
-    CASE WHEN EXISTS (
-        SELECT 1
-        FROM dbo.DANGKYGOI k
-        JOIN dbo.GOIDICHVU p ON p.MaGoi = k.MaGoi
-        WHERE k.MaHV = @MaHV
-          AND k.TrangThai = N'Đang hoạt động'
-          AND k.NgayBD <= CAST(@ThoiDiem AS DATE)
-          AND k.NgayHetHan > CAST(@ThoiDiem AS DATE)
-          AND p.TrangThaiKD = N'Đang kinh doanh'
-    ) THEN N'OK' ELSE N'Không có gói đang hoạt động' END AS LyDo;
+    CASE WHEN g.MaDKG IS NOT NULL THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS HasRight,
+    g.MaDKG,
+    g.MaGoi,
+    CASE WHEN g.MaDKG IS NOT NULL THEN N'OK'
+         WHEN @MaCN IS NULL THEN N'Không có gói đang hoạt động'
+         ELSE N'Không có gói đang hoạt động dùng được tại chi nhánh này' END AS LyDo
+FROM (SELECT 1 AS x) AS one
+OUTER APPLY (
+    SELECT TOP (1) k.MaDKG, k.MaGoi
+    FROM dbo.DANGKYGOI k
+    JOIN dbo.GOIDICHVU p ON p.MaGoi = k.MaGoi
+    WHERE k.MaHV = @MaHV
+      AND k.TrangThai = N'Đang hoạt động'
+      AND k.NgayBD <= CAST(@ThoiDiem AS DATE)
+      AND k.NgayHetHan > CAST(@ThoiDiem AS DATE)
+      AND p.TrangThaiKD = N'Đang kinh doanh'
+      AND (@MaCN IS NULL OR EXISTS (
+            SELECT 1 FROM dbo.CHINHANH_TIENICH ct
+            WHERE ct.MaCN = @MaCN
+              AND ct.TienIch = CASE WHEN p.LoaiGoi = N'PT 1-1' THEN N'PT' ELSE p.LoaiGoi END
+              AND ct.TrangThai = N'Đang cung cấp'))
+    ORDER BY k.NgayBD DESC, k.MaDKG
+) AS g;
 GO
 
 CREATE OR ALTER FUNCTION dbo.fn_LayChiNhanhTheoThoiDiem

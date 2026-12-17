@@ -2,7 +2,8 @@
 -- File: 10_sp_CheckIn.sql
 -- Mục tiêu: Check-in hội viên sau khi kiểm tra quyền qua fn_KiemTraQuyenCheckIn.
 -- Database: FitLifeHub (SQL Server 2022)
--- Trạng thái: SOURCE ONLY — chưa deploy; chờ review/phê duyệt.
+-- Trạng thái: ĐÃ DEPLOY. Sửa 2026-12-17: gọi fn_KiemTraQuyenCheckIn kèm @MaCN (RB32);
+--   lấy MaCheckIn theo (MaHV, TGVao).
 -- =====================================================================
 -- Input: @MaHV, @MaCN, @TGVao = NULL (mặc định SYSDATETIME), @CuaKiemSoat = NULL
 -- Output: result set (MaCheckIn, MaHV, MaCN, TGVao, TGRa, CuaKiemSoat)
@@ -55,7 +56,7 @@ BEGIN
         END
 
         SELECT @HasRight = HasRight, @MaDKG = MaDKG, @MaGoi = MaGoi, @LyDo = LyDo
-        FROM dbo.fn_KiemTraQuyenCheckIn(@MaHV, @TGVao);
+        FROM dbo.fn_KiemTraQuyenCheckIn(@MaHV, @MaCN, @TGVao);  -- RB32: kiểm tra cả chi nhánh
 
         IF @HasRight = 0
             THROW 54001, @LyDo, 1;
@@ -66,7 +67,11 @@ BEGIN
         INSERT INTO dbo.CHECKIN (MaHV, MaCN, TGVao, TGRa, CuaKiemSoat)
         VALUES (@MaHV, @MaCN, @TGVao, NULL, @CuaKiemSoat);
 
-        SET @MaCheckIn = SCOPE_IDENTITY();
+        -- Lấy theo khóa ứng viên (MaHV, TGVao) thay vì SCOPE_IDENTITY():
+        -- SCOPE_IDENTITY() trả NULL nếu INSERT đi qua INSTEAD OF trigger (17_trg_CHECKIN_BatDau).
+        SELECT @MaCheckIn = MaCheckIn
+        FROM dbo.CHECKIN
+        WHERE MaHV = @MaHV AND TGVao = @TGVao;
 
         IF @OwnsTransaction = 1
         BEGIN
