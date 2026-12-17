@@ -5,6 +5,10 @@
 -- RB Mapping: RB32, RB33
 -- Trạng thái: OPTIONAL - Bổ sung lớp bảo vệ (SP sp_CheckIn đã có full check)
 -- =====================================================================
+-- Sửa 2026-12-17: so khớp TienIch 'PT' <-> LoaiGoi 'PT 1-1' (bản cũ chặn mọi HV gói PT).
+--   sp_CheckIn đã đổi sang lấy MaCheckIn theo khóa (MaHV, TGVao) vì SCOPE_IDENTITY()
+--   trả NULL khi INSERT đi qua INSTEAD OF trigger.
+--   Lưu ý: điều kiện 5 (TGVao không quá now+5 phút) sẽ chặn các test dùng ngày tương lai.
 -- Lưu ý: Trigger này là lớp bảo vệ thứ 2 cho check-in.
 --        Kiểm tra: HV tồn tại, DKG hoạt động, CN cung cấp dịch vụ, không trùng lượt chưa ra
 -- =====================================================================
@@ -56,7 +60,8 @@ BEGIN
               AND EXISTS (
                   SELECT 1 FROM dbo.CHINHANH_TIENICH ct
                   WHERE ct.MaCN = i.MaCN
-                    AND ct.TienIch = g.LoaiGoi
+                    -- FIX: miền TienIch dùng 'PT', miền LoaiGoi dùng 'PT 1-1'
+                    AND ct.TienIch = CASE WHEN g.LoaiGoi = N'PT 1-1' THEN N'PT' ELSE g.LoaiGoi END
                     AND ct.TrangThai = N'Đang cung cấp'
               )
         )

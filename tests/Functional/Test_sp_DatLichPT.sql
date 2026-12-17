@@ -101,14 +101,16 @@ BEGIN TRY
     END CATCH;
 
     -- Case 3: Cùng khung giờ nhưng PT khác -> thành công (không chồng lấn theo PT).
+    -- (2026-12-17) Đổi NV0002 -> NV0013: theo seed CONGTAC, NV0013 công tác Chính tại CN001,
+    -- còn NV0002 ở CN002 nên sẽ bị chặn bởi RB27 (xem Case 3b).
     BEGIN TRY
         EXEC dbo.sp_DatLichPT
-            @MaDKG = @MaDKG1, @MaPT = N'NV0002', @MaCN = N'CN001',
+            @MaDKG = @MaDKG1, @MaPT = N'NV0013', @MaCN = N'CN001',
             @NgayGioTap = @LotOtherPT, @ThoiLuongPhut = 60;
 
         IF NOT EXISTS (
             SELECT 1 FROM dbo.LICHHENPT
-            WHERE MaDKG = @MaDKG1 AND MaPT = N'NV0002' AND NgayGioTap = @LotOtherPT
+            WHERE MaDKG = @MaDKG1 AND MaPT = N'NV0013' AND NgayGioTap = @LotOtherPT
               AND TrangThai = N'Đã đặt'
         )
             THROW 59991, N'Case 3: lịch của PT khác không được tạo.', 1;
@@ -116,6 +118,31 @@ BEGIN TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
         THROW;
+    END CATCH;
+
+    -- Case 3b (RB27): PT không công tác tại chi nhánh vào ngày tập -> 53012.
+    BEGIN TRY
+        EXEC dbo.sp_DatLichPT
+            @MaDKG = @MaDKG1, @MaPT = N'NV0002', @MaCN = N'CN001',
+            @NgayGioTap = '2026-12-20T10:00:00', @ThoiLuongPhut = 60;
+        THROW 59997, N'Case 3b: kỳ vọng lỗi 53012 nhưng SP đã thành công.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 53012 THROW;
+        IF @@TRANCOUNT <> 1 OR XACT_STATE() <> 1
+            THROW 59999, N'Case 3b: SP phải rollback savepoint và giữ transaction ngoài mở.', 1;
+    END CATCH;
+
+    -- Case 3c (RB26): buổi tập bắt đầu trong giờ nhưng kết thúc sau giờ đóng cửa -> 53007.
+    -- CN001 đóng cửa 22:00; đặt 21:30 + 60 phút = 22:30.
+    BEGIN TRY
+        EXEC dbo.sp_DatLichPT
+            @MaDKG = @MaDKG1, @MaPT = N'NV0001', @MaCN = N'CN001',
+            @NgayGioTap = '2026-12-20T21:30:00', @ThoiLuongPhut = 60;
+        THROW 59997, N'Case 3c: kỳ vọng lỗi 53007 nhưng SP đã thành công.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 53007 THROW;
     END CATCH;
 
     -- Case 4: Ngoài giờ chi nhánh -> 53007.

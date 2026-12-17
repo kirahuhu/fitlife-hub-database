@@ -293,7 +293,7 @@ BEGIN TRY
           AND k.SoBuoiConLai = 10
           AND k.GiaBan = (SELECT GiaTien FROM dbo.GOIDICHVU WHERE MaGoi = N'GV007')
           AND k.NgayBD = CAST(SYSDATETIME() AS DATE)
-          AND k.NgayHetHan = DATEADD(MONTH, (SELECT ThoiHan FROM dbo.GOIDICHVU WHERE MaGoi = N'GV007'), CAST(SYSDATETIME() AS DATE))
+          AND k.NgayHetHan = DATEADD(DAY, (SELECT ThoiHan FROM dbo.GOIDICHVU WHERE MaGoi = N'GV007'), CAST(SYSDATETIME() AS DATE)) -- FIX: ThoiHan tính theo ngày
     )
         THROW 59993, N'Case 6: DANGKYGOI GV007 không đúng (thời gian/số buổi/giá/trạng thái).', 1;
 

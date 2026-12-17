@@ -66,12 +66,12 @@ BEGIN TRY
     -- Case 1: Function quyền check-in.
     DECLARE @Right1 BIT, @MaDKG1 CHAR(10), @LyDo1 NVARCHAR(200);
     SELECT @Right1 = HasRight, @MaDKG1 = MaDKG, @LyDo1 = LyDo
-    FROM dbo.fn_KiemTraQuyenCheckIn(N'HV0001', '2026-12-20T09:00:00');
+    FROM dbo.fn_KiemTraQuyenCheckIn(N'HV0001', N'CN001', '2026-12-20T09:00:00');
     IF @Right1 <> 1 OR @MaDKG1 <> @MaDKG
         THROW 59991, N'Case 1: fn_KiemTraQuyenCheckIn không thấy gói đang hoạt động.', 1;
 
     DECLARE @Right2 BIT;
-    SELECT @Right2 = HasRight FROM dbo.fn_KiemTraQuyenCheckIn(N'HV9999', '2026-12-20T09:00:00');
+    SELECT @Right2 = HasRight FROM dbo.fn_KiemTraQuyenCheckIn(N'HV9999', N'CN001', '2026-12-20T09:00:00');
     IF @Right2 <> 0
         THROW 59992, N'Case 1: hội viên không có gói vẫn được trả có quyền.', 1;
 

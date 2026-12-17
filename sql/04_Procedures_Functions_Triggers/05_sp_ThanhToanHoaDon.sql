@@ -6,7 +6,9 @@
 -- Phạm vi: Chỉ thanh toán/lưu trữ chính. Không tự đổi trạng thái khi đã hủy.
 --          HangTV không cập nhật trong SP vì tài liệu chưa có ngưỡng chính thức;
 --          xem Decision_Log. Điểm: 1 điểm / 100.000 VNĐ, làm tròn xuống.
--- Trạng thái: SOURCE ONLY — chưa deploy; chờ review/phê duyệt.
+-- Trạng thái: ĐÃ DEPLOY (xem reports/Final_Report/Bugfix_Report.md).
+-- Sửa 2026-12-17: NgayHetHan = NgayBD + ThoiHan NGÀY (trước đây cộng nhầm THÁNG);
+--                 bổ sung RB24 (nối tiếp gói cùng loại còn hạn).
 -- =====================================================================
 -- Input:
 --   @MaHD CHAR(10), @HinhThucTT NVARCHAR(20), @SoTienNhan DECIMAL(15,0) = NULL
@@ -144,6 +146,10 @@ BEGIN
         END
 
         -- Kích hoạt gói: một DANGKYGOI cho mỗi MaGoi trong hóa đơn, nếu chưa có.
+        -- FIX: GOIDICHVU.ThoiHan tính theo NGÀY (ThietKeMucLogic: "Thời hạn sử dụng (ngày)",
+        --      seed 30/90/180/365) -> DATEADD(DAY, ...), không phải MONTH.
+        -- RB24: nếu HV đang có gói cùng LoaiGoi còn hiệu lực thì gói mới bắt đầu
+        --       sau ngày hết hạn của gói trước (NgayBD mới = NgayHetHan cũ + 1 ngày).
         INSERT INTO dbo.DANGKYGOI
             (MaDKG, MaHV, MaGoi, MaHD, NgayBD, NgayHetHan, SoBuoiConLai, GiaBan, TrangThai)
         SELECT
@@ -151,8 +157,8 @@ BEGIN
             @MaHV,
             d.MaGoi,
             @MaHD,
-            @NgayBD,
-            DATEADD(MONTH, p.ThoiHan, @NgayBD),
+            s.NgayBDMoi,
+            DATEADD(DAY, p.ThoiHan, s.NgayBDMoi),
             CASE WHEN p.LoaiGoi = N'PT 1-1' THEN ip.SoBuoiPT ELSE NULL END,
             d.DonGia,
             N'Đang hoạt động'
@@ -164,6 +170,19 @@ BEGIN
         ) d
         JOIN dbo.GOIDICHVU p ON p.MaGoi = d.MaGoi
         LEFT JOIN dbo.GOIPT ip ON ip.MaGoi = d.MaGoi
+        OUTER APPLY (
+            SELECT MAX(k2.NgayHetHan) AS MaxHetHan
+            FROM dbo.DANGKYGOI k2
+            JOIN dbo.GOIDICHVU p2 ON p2.MaGoi = k2.MaGoi
+            WHERE k2.MaHV = @MaHV
+              AND p2.LoaiGoi = p.LoaiGoi
+              AND k2.TrangThai = N'Đang hoạt động'
+              AND k2.NgayHetHan >= @NgayBD
+        ) prev
+        CROSS APPLY (
+            SELECT CASE WHEN prev.MaxHetHan IS NULL THEN @NgayBD
+                        ELSE DATEADD(DAY, 1, prev.MaxHetHan) END AS NgayBDMoi
+        ) s
         WHERE NOT EXISTS (
             SELECT 1 FROM dbo.DANGKYGOI k
             WHERE k.MaHD = @MaHD AND k.MaGoi = d.MaGoi
