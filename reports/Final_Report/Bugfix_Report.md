@@ -57,3 +57,60 @@ cd tests/Functional && sqlcmd -S localhost -E -C -b -f 65001 -i Test_Bugfix_2026
 - RB06: chưa có ngưỡng Silver/Gold/Platinum nên `HangTV` chưa được xét lại (cần nhóm chốt ngưỡng).
 - RB10 (trigger GOIPT, đang ở `optional_pending_approval/`), RB16 (cảnh báo tồn thấp), RB29/RB30/RB38 (SP 21/22/23 đã viết nhưng chưa deploy/test).
 - Các tài liệu `docs/Physical_Design_Traceability_Matrix.md`, `FINAL_PROGRESS_REPORT.md`, `Physical_Design_Benchmark_Report.md` còn ghi trạng thái cũ, mâu thuẫn nhau; khi viết báo cáo cuối dùng báo cáo này làm nguồn đúng cho RB24/26/27/32/35.
+
+---
+
+# Đợt 2 — tối 2026-12-17: chạy toàn bộ test, kịch bản, đồng thời, tải
+
+## 6. Lỗi sửa thêm trong đợt 2
+
+| # | File | Lỗi | Bằng chứng | Cách sửa | RB |
+|---|------|-----|------------|----------|----|
+| 10 | `09_functions.sql` — `fn_KiemTraQuyenCheckIn` | `NgayHetHan > ngày check-in`: chặn mất **ngày cuối** của gói | RB32: `NgayBD ≤ TGVao ≤ NgayHetHan` | `NgayHetHan >= ...` | RB32 |
+| 11 | `06_sp_DatLichPT.sql` | `NgayHetHan <= ngày tập` → từ chối đặt lịch trong ngày hết hạn | RB26: `≤ NgayHetHan` | `NgayHetHan < ngày tập` mới từ chối | RB26 |
+| 12 | `17_trg_CHECKIN_BatDau.sql` (tùy chọn) | Như #10 | | `>=` | RB32 |
+| 13 | `05_sp_ThanhToanHoaDon.sql` | Đọc hóa đơn không khóa; thiết kế (`Transaction_Concurrency_Design.md` §117–120) yêu cầu `UPDLOCK` | CC02: 10 phiên cùng thanh toán 1 HĐ → 9 phiên **lỗi 52007** thay vì trả về êm | `FROM dbo.HOADON WITH (UPDLOCK, ROWLOCK)`: phiên sau chờ rồi early return | RB15, RB19 |
+| 14 | `05_sp_ThanhToanHoaDon.sql` | Kiểm tra tồn kho không khóa dòng TONKHO | CC03: tồn 5, 10 HĐ khác nhau mỗi HĐ cần 5 → 4 phiên lọt kiểm tra, bị **CHECK constraint (547)** chặn lúc trừ kho | `LEFT JOIN dbo.TONKHO t WITH (UPDLOCK, ROWLOCK)` → phiên sau nhận đúng **52006** | RB13, RB14, RB15 |
+| 15 | `10_sp_CheckIn.sql` | Không khóa gì giữa bước kiểm tra "đang có lượt chưa ra" và INSERT | CC04 (30 phiên, code cũ): hội viên có **2** rồi **9** lượt check-in cùng mở | `sp_getapplock` theo `CHECKIN_<MaHV>` (giống `sp_DatLichPT`), lỗi mới 54003 khi timeout | RB32, RB33 |
+
+## 7. Lỗi trong script test / kịch bản (đã sửa, không đổi nghiệp vụ)
+
+- `tests/Constraints/Test_Constraints_BusinessRules.sql`: `THROW 50000, N'...' + @TestName, 1` sai cú pháp (THROW không nhận biểu thức) → gán vào biến trước.
+- `sql/06_Query_Scenarios/Scenario_05..08`: chưa từng chạy thông. Dùng biến qua `GO`, truyền `SYSDATETIME()` thẳng vào tham số SP, truyền subquery vào TVP, ghi cứng `HD00000001..04`, `sp_CheckOut` gọi sai tham số, HV0001 trong seed là "Ngưng hoạt động", PT NV0002 không công tác CN001. Đã viết lại để tự chạy được từ đầu đến cuối (giữ nguyên các case, thêm case âm 6.4b, 7.6a–c, 8.6a–b). **Các script này ghi dữ liệu thật** → chạy trên DB dev, backup trước.
+- `tests/Concurrency/*.sql` (4 file): chỉ là hướng dẫn chạy tay 2 cửa sổ SSMS, setup sai (DKG tạo 2 lần, `DATEADD(MONTH, 30)`), TC-CONC-03 thiết kế sai (2 phiên cùng 1 HĐ thì phiên B chỉ early return, không bao giờ ra 52006). Giữ nguyên file cũ, thêm bộ chạy tự động `tests/Concurrency/Auto/`.
+- `tests/Performance/LoadTest_10k_CheckIn.sql`: `HV_LOAD_001` dài 11 ký tự > `CHAR(10)`; mỗi kết nối check-in 100 lần không check-out nên 99 lần bị 54002. Giữ file cũ, thêm bộ chạy tự động `tests/Performance/Auto/`.
+- `Test_Bugfix_20261217.sql`: thêm B7 (dùng được gói trong ngày hết hạn, hôm sau bị từ chối).
+- **Lưu ý khi chạy bằng sqlcmd:** phải thêm `-I` (bật QUOTED_IDENTIFIER), nếu không mọi INSERT/UPDATE vào bảng có filtered index lỗi 1934. SSMS bật sẵn nên không gặp.
+
+## 8. Kết quả chạy đợt 2 (DB dựng mới, SQL Server 2025 Developer)
+
+| Nhóm | Test | Kết quả | Log |
+|------|------|---------|-----|
+| Chức năng | 5 file `tests/Functional/*` | FINAL PASS tất cả (LapHoaDon 15/15, ThanhToan 8/8, DatLichPT 7 case, CheckIn, Bugfix B1–B7) | `results/Logs/Test_*.log` |
+| Ràng buộc | `Test_Constraints_BusinessRules.sql` | 22/22 PASS; đã đối chiếu mỗi lỗi 547 đúng tên constraint cần test | `results/Logs/Test_Constraints_BusinessRules.log` |
+| Kịch bản | `Scenario_01..10` | 10/10 chạy thông, 11 case âm báo đúng mã lỗi, 0 UNEXPECTED | `results/Logs/Scenario_*.log` |
+| Đồng thời | `Run_Concurrency.ps1` (20 phiên/case) | CC01–CC04 PASS sau khi sửa #13–15 | `results/Logs/Concurrency_TruocKhiSua.log`, `Concurrency_CC04_TruocKhiSua_lan1/2.log`, `Concurrency_SauKhiSua.log` |
+| Tải | `Run_LoadTest.ps1` (100 phiên × 100 lượt) | 10.000/10.000 check-in; Avg 5,86 ms; P95 17,45 ms; P99 36,09 ms; 0 deadlock; ~8.500 lệnh/s | `results/Logs/LoadTest_10k_CheckIn.log` |
+
+Chi tiết đồng thời (trước → sau khi sửa):
+
+| Case | Mô tả | Trước khi sửa | Sau khi sửa |
+|------|-------|---------------|-------------|
+| CC01 | N phiên đặt cùng PT, cùng giờ | 1 OK, còn lại 53008 (đã đúng nhờ `sp_getapplock`) | Như cũ |
+| CC02 | N phiên thanh toán cùng 1 HĐ | Dữ liệu đúng nhưng N−1 phiên lỗi 52007 | N phiên OK (1 thanh toán thật, còn lại early return); kho trừ 1, điểm cộng 1, 1 gói |
+| CC03 | Tồn 5, N HĐ khác nhau mỗi HĐ cần 5 | 1 OK; 5 × 52006 + 4 × **547** | 1 OK; (N−1) × 52006; tồn = 0 |
+| CC04 | N phiên check-in cùng HV | **2 và 9 lượt cùng mở** (30 phiên) | 1 OK; (N−1) × 54002 |
+
+Cách chạy lại:
+
+```powershell
+# từ thư mục gốc repo; GHI DỮ LIỆU THẬT -> backup trước, restore sau
+powershell -ExecutionPolicy Bypass -File tests/Concurrency/Auto/Run_Concurrency.ps1 -N 20
+powershell -ExecutionPolicy Bypass -File tests/Performance/Auto/Run_LoadTest.ps1 -Workers 100 -Iter 100 -Cleanup
+```
+
+## 9. Còn lại sau đợt 2
+
+- Benchmark + execution plan có/không index & partition (Task 8, hạn 24/12).
+- RB06, RB10, RB16, RB29/RB30/RB38 như mục 5 (Task 9 của Quyền). Báo cáo hiệu suất PT trong `Scenario_10` đang rỗng vì chưa có buổi "Đã hoàn thành" (cần `sp_XacNhanHoanTap`, RB30).
+- Thời lượng buổi PT 60 phút vẫn là giả định (trigger + SP), cần nhóm xác nhận.

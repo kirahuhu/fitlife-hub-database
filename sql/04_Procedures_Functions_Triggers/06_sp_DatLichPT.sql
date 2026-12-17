@@ -97,7 +97,7 @@ BEGIN
 
         IF @TrangThaiDKG <> N'Đang hoạt động'
            OR @NgayBD > CAST(@NgayGioTap AS DATE)
-           OR @NgayHetHan <= CAST(@NgayGioTap AS DATE)
+           OR @NgayHetHan < CAST(@NgayGioTap AS DATE)  -- RB26: NgayBD <= ngày tập <= NgayHetHan
             THROW 53002, N'Dang ky goi khong hop le hoac da het han tai thoi diem dat lich.', 1;
 
         IF @LoaiGoi <> N'PT 1-1'
