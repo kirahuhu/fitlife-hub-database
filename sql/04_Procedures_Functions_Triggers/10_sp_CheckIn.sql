@@ -1,0 +1,163 @@
+-- =====================================================================
+-- File: 10_sp_CheckIn.sql
+-- Mục tiêu: Check-in hội viên sau khi kiểm tra quyền qua fn_KiemTraQuyenCheckIn.
+-- Database: FitLifeHub (SQL Server 2022)
+-- Trạng thái: SOURCE ONLY — chưa deploy; chờ review/phê duyệt.
+-- =====================================================================
+-- Input: @MaHV, @MaCN, @TGVao = NULL (mặc định SYSDATETIME), @CuaKiemSoat = NULL
+-- Output: result set (MaCheckIn, MaHV, MaCN, TGVao, TGRa, CuaKiemSoat)
+-- Lỗi: 54001 không có quyền check-in; 54002 đã có check-in chưa ra;
+--       54010 lỗi bọc transaction.
+-- =====================================================================
+
+USE FitLifeHub;
+GO
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+SET NOCOUNT ON;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_CheckIn
+    @MaHV CHAR(10),
+    @MaCN CHAR(5),
+    @TGVao DATETIME2 = NULL,
+    @CuaKiemSoat VARCHAR(10) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT OFF;
+
+    IF @TGVao IS NULL SET @TGVao = SYSDATETIME();
+
+    DECLARE @InOuterTran BIT = CASE WHEN @@TRANCOUNT > 0 THEN 1 ELSE 0 END,
+            @OwnsTransaction BIT = 0,
+            @SavepointCreated BIT = 0,
+            @RollbackOk BIT = 0,
+            @ErrorNumber INT,
+            @ErrorMessage NVARCHAR(2048),
+            @XactState INT,
+            @HasRight BIT,
+            @MaDKG CHAR(10),
+            @MaGoi CHAR(10),
+            @LyDo NVARCHAR(200),
+            @MaCheckIn BIGINT;
+
+    BEGIN TRY
+        IF @InOuterTran = 0
+        BEGIN
+            BEGIN TRANSACTION;
+            SET @OwnsTransaction = 1;
+        END
+        ELSE
+        BEGIN
+            SAVE TRANSACTION sp_CheckIn_Savepoint;
+            SET @SavepointCreated = 1;
+        END
+
+        SELECT @HasRight = HasRight, @MaDKG = MaDKG, @MaGoi = MaGoi, @LyDo = LyDo
+        FROM dbo.fn_KiemTraQuyenCheckIn(@MaHV, @TGVao);
+
+        IF @HasRight = 0
+            THROW 54001, @LyDo, 1;
+
+        IF EXISTS (SELECT 1 FROM dbo.CHECKIN c WHERE c.MaHV = @MaHV AND c.TGRa IS NULL)
+            THROW 54002, N'Hội viên đã có check-in chưa check-out.', 1;
+
+        INSERT INTO dbo.CHECKIN (MaHV, MaCN, TGVao, TGRa, CuaKiemSoat)
+        VALUES (@MaHV, @MaCN, @TGVao, NULL, @CuaKiemSoat);
+
+        SET @MaCheckIn = SCOPE_IDENTITY();
+
+        IF @OwnsTransaction = 1
+        BEGIN
+            SET XACT_ABORT ON;
+            COMMIT TRANSACTION;
+        END
+
+        SELECT @MaCheckIn AS MaCheckIn, @MaHV AS MaHV, @MaCN AS MaCN,
+               @TGVao AS TGVao, NULL AS TGRa, @CuaKiemSoat AS CuaKiemSoat;
+    END TRY
+    BEGIN CATCH
+        SET @ErrorNumber = ERROR_NUMBER();
+        SET @ErrorMessage = ERROR_MESSAGE();
+        SET @XactState = XACT_STATE();
+        SET @RollbackOk = 0;
+
+        IF @XactState = -1
+        BEGIN
+            IF @OwnsTransaction = 1
+            BEGIN
+                BEGIN TRY
+                    ROLLBACK TRANSACTION;
+                    SET @RollbackOk = 1;
+                END TRY
+                BEGIN CATCH
+                    SET @RollbackOk = 0;
+                END CATCH
+            END
+
+            IF @OwnsTransaction = 1 AND @RollbackOk = 1
+            BEGIN
+                IF @ErrorNumber >= 50000 THROW @ErrorNumber, @ErrorMessage, 1; ELSE THROW;
+                RETURN;
+            END
+
+            SET @ErrorMessage = @ErrorMessage
+                + CASE WHEN @OwnsTransaction = 1
+                       THEN N' (Procedure thử rollback toàn bộ transaction nhưng rollback thất bại; caller cần kiểm tra transaction.)'
+                       ELSE N' (Transaction bị uncommittable: XACT_STATE = -1; caller phải ROLLBACK transaction trước khi tiếp tục.)'
+                  END;
+            SET @ErrorMessage = LEFT(@ErrorMessage, 2048);
+            THROW 54010, @ErrorMessage, 1;
+            RETURN;
+        END
+
+        ELSE IF @XactState = 1
+        BEGIN
+            IF @OwnsTransaction = 1
+            BEGIN
+                BEGIN TRY
+                    ROLLBACK TRANSACTION;
+                    SET @RollbackOk = 1;
+                END TRY
+                BEGIN CATCH
+                    SET @RollbackOk = 0;
+                END CATCH
+            END
+            ELSE IF @SavepointCreated = 1
+            BEGIN
+                BEGIN TRY
+                    ROLLBACK TRANSACTION sp_CheckIn_Savepoint;
+                    SET @RollbackOk = 1;
+                END TRY
+                BEGIN CATCH
+                    SET @RollbackOk = 0;
+                END CATCH
+            END
+            ELSE
+            BEGIN
+                SET @ErrorMessage = LEFT(@ErrorMessage + N' (Không có savepoint; caller phải xử lý transaction.)', 2048);
+                THROW 54010, @ErrorMessage, 1;
+                RETURN;
+            END
+
+            IF @RollbackOk = 1
+            BEGIN
+                IF @ErrorNumber >= 50000 THROW @ErrorNumber, @ErrorMessage, 1; ELSE THROW;
+                RETURN;
+            END
+
+            SET @ErrorMessage = @ErrorMessage
+                + N' (Procedure thử rollback nhưng rollback thất bại; caller cần kiểm tra transaction.)';
+            SET @ErrorMessage = LEFT(@ErrorMessage, 2048);
+            THROW 54010, @ErrorMessage, 1;
+            RETURN;
+        END
+
+        ELSE IF @XactState = 0
+        BEGIN
+            THROW;
+        END
+    END CATCH;
+END;
+GO

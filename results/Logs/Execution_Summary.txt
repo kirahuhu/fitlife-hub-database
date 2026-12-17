@@ -1,0 +1,48 @@
+FitLife Hub — Execution Summary (physical design phase)
+=========================================================
+Time: 2026-12-17 (session)
+Server: DESKTOP-FR69C9G\MSSQL2022, SQL Server 2022 Developer 16.0.1230.4
+DB: FitLifeHub, Windows Auth, login DESKTOP-FR69C9G\Quyen
+Tool: sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001
+
+Foundation/seed (before this phase):
+- 16 tables, 16 PK, 23 FK, 46 CHECK, 12 DEFAULT, 48 user indexes.
+- CHECKIN: PF_CheckIn_ByMonth/PS_CheckIn_ByMonth, 13 boundaries/14 partitions, PRIMARY.
+- Seed: 11 reference tables = 583 rows; HOADON/CHITIETBANHANG/DANGKYGOI/CHECKIN/LICHHENPT = 0.
+
+Deployed objects (verified in sys.objects):
+- SP: sp_LapHoaDon, sp_ThanhToanHoaDon, sp_DatLichPT, sp_CheckIn, sp_CheckOut
+- Inline TVF: fn_KiemTraQuyenCheckIn, fn_LayChiNhanhTheoThoiDiem
+- Trigger: trg_LICHHENPT_KhongTrungLich
+- Views: vw_HoVien_GoiHieuLich, vw_HoaDon_ThanhToan, vw_Checkin_Stats, vw_LichSuCongTac
+- Sequences: Seq_MaHD, Seq_MaDKG, Seq_MaLH; TVP: TTp_ChiTietHoaDon
+
+Test results (sqlcmd -b, EXIT 0):
+- Test_sp_LapHoaDon.sql: 15/15 PASS; final baseline 0/0/0/0/0.
+- Test_sp_ThanhToanHoaDon.sql: 8/8 PASS; final baseline 0.
+- Test_sp_DatLichPT.sql: 7/7 PASS; final baseline 0.
+- Test_CheckIn_Functions_Trigger.sql: PASS — Case 8 trigger 56001; Case 4 nested 54001 savepoint; Case 5/6 no-outer 54001/55001; Case 1/3/7 assertions passed; FINAL baseline 0.
+  (Case 8 isolated with rollback/RETURN; Case 4 moved to Batch 2.)
+
+Key fixes during execution:
+- 02_Seq_MaHD: cycle_option -> is_cycling.
+- sp_LapHoaDon/others: THROW with LEFT(...) -> assign to variable first.
+- sp_LapHoaDon: XACT_ABORT ON + THROW doomed transaction -> XACT_ABORT OFF inside SP, restore ON before COMMIT; CATCH does not re-enable ON.
+- Test harness: invalid SP calls use direct EXEC (avoid 3915 ROLLBACK in INSERT-EXEC); Case 10/4 payment use variables instead of expressions in EXEC; Case 14 uses temp CHECK (FK not enforced on temp) to create a real doomed transaction.
+- 13_views: HOIVIEN.SDT -> SoDT.
+- 06_sp_DatLichPT: sp_getapplock resource expression -> variable; removed OUTPUT/@Inserted compile issue, use MAX(MaLH).
+
+Perf benchmark:
+- perf schema/tables created (01), but 02_Generate_PerfData timed out/blocked in this environment (GENERATE_SERIES unsupported; perf.Numbers approach still timed out). All perf.* = 0 rows.
+- No benchmark numbers/logical reads/execution plans/results are reported; do not treat as passed.
+- Scripts: sql/07_Benchmarks/01..04, 99. Runbook and Benchmark_Report describe how to run when environment allows.
+
+Not executed / pending:
+- Two-session concurrency and 10,000-user load test.
+- 10 usage scenarios full run; execution plans/benchmark for index/partition.
+- Screenshots (GUI) — not created; use logs/sqlplans and capture manually if needed.
+- Perf data generation (blocked/timeout).
+
+Safety:
+- Did not run 99_Reset_DevOnly.sql; did not drop/alter the 16 business tables or seed; did not add new business tables; did not modify RB01–RB38.
+- New objects are additive; perf schema is isolated test data.

@@ -1,0 +1,296 @@
+-- =====================================================================
+-- File: 05_sp_ThanhToanHoaDon.sql
+-- Mục tiêu: Xác nhận thanh toán hóa đơn Chờ thanh toán, trừ kho đúng một lần,
+--          kích hoạt gói dịch vụ (tạo DANGKYGOI), cập nhật Loyalty/chi tiêu.
+-- Database: FitLifeHub (SQL Server 2022)
+-- Phạm vi: Chỉ thanh toán/lưu trữ chính. Không tự đổi trạng thái khi đã hủy.
+--          HangTV không cập nhật trong SP vì tài liệu chưa có ngưỡng chính thức;
+--          xem Decision_Log. Điểm: 1 điểm / 100.000 VNĐ, làm tròn xuống.
+-- Trạng thái: SOURCE ONLY — chưa deploy; chờ review/phê duyệt.
+-- =====================================================================
+-- Input:
+--   @MaHD CHAR(10), @HinhThucTT NVARCHAR(20), @SoTienNhan DECIMAL(15,0) = NULL
+-- Output: result set (MaHD, TrangThai, TongTien, SoDiem, SoGoi, SoStock)
+-- Lỗi: 52001 HD không tồn tại; 52002 trạng thái không chờ thanh toán;
+--       52003 hình thức TT không hợp lệ; 52004 số tiền không khớp;
+--       52005 DaTruKho không nhất quán; 52006 tồn kho không đủ;
+--       52007 cập nhật thất bại; 52010 lỗi bọc hướng dẫn transaction.
+-- =====================================================================
+
+USE FitLifeHub;
+GO
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+SET NOCOUNT ON;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_ThanhToanHoaDon
+    @MaHD CHAR(10),
+    @HinhThucTT NVARCHAR(20),
+    @SoTienNhan DECIMAL(15,0) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    -- XACT_ABORT OFF để THROW kiểm soát không làm doomed transaction;
+    -- CATCH tự rollback theo XACT_STATE. Khôi phục ON trước COMMIT khi SP sở hữu.
+    SET XACT_ABORT OFF;
+
+    DECLARE @InOuterTran BIT = CASE WHEN @@TRANCOUNT > 0 THEN 1 ELSE 0 END,
+            @OwnsTransaction BIT = 0,
+            @SavepointCreated BIT = 0,
+            @RollbackOk BIT = 0,
+            @ErrorNumber INT,
+            @ErrorMessage NVARCHAR(2048),
+            @XactState INT,
+            @TongTien DECIMAL(15,0),
+            @TrangThai NVARCHAR(20),
+            @MaHV CHAR(10),
+            @MaCN CHAR(5),
+            @DaTruKho BIT,
+            @SoDiem INT,
+            @SoGoi INT = 0,
+            @SoStock INT = 0,
+            @NgayBD DATE = CAST(SYSDATETIME() AS DATE);
+
+    BEGIN TRY
+        IF @InOuterTran = 0
+        BEGIN
+            BEGIN TRANSACTION;
+            SET @OwnsTransaction = 1;
+        END
+        ELSE
+        BEGIN
+            SAVE TRANSACTION sp_ThanhToan_Savepoint;
+            SET @SavepointCreated = 1;
+        END
+
+        SELECT @TongTien = TongTien,
+               @TrangThai = TrangThai,
+               @MaHV = MaHV,
+               @MaCN = MaCN,
+               @DaTruKho = DaTruKho
+        FROM dbo.HOADON
+        WHERE MaHD = @MaHD;
+
+        IF @@ROWCOUNT = 0
+            THROW 52001, N'Hóa đơn không tồn tại.', 1;
+
+        -- Idempotent: đã thanh toán -> không trừ kho/kích hoạt/cộng điểm lại.
+        IF @TrangThai = N'Đã thanh toán'
+        BEGIN
+            SELECT @MaHD AS MaHD,
+                   @TrangThai AS TrangThai,
+                   @TongTien AS TongTien,
+                   0 AS SoDiem,
+                   0 AS SoGoi,
+                   0 AS SoStock;
+            IF @OwnsTransaction = 1
+            BEGIN
+                SET XACT_ABORT ON;
+                COMMIT TRANSACTION;
+            END
+            RETURN;
+        END
+
+        IF @TrangThai <> N'Chờ thanh toán'
+            THROW 52002, N'Hóa đơn không ở trạng thái Chờ thanh toán (có thể đã hủy).', 1;
+
+        IF @HinhThucTT NOT IN (N'Tiền mặt', N'VNPay', N'Thẻ')
+            THROW 52003, N'Hình thức thanh toán không hợp lệ.', 1;
+
+        IF @SoTienNhan IS NOT NULL AND @SoTienNhan <> @TongTien
+            THROW 52004, N'Số tiền nhận không khớp TongTien.', 1;
+
+        IF @DaTruKho = 1
+            THROW 52005, N'Hóa đơn đã đánh dấu trừ kho nhưng chưa thanh toán; cần kiểm tra dữ liệu.', 1;
+
+        -- Kiểm tra tồn kho theo từng sản phẩm (cộng dồn nếu có nhiều dòng).
+        IF EXISTS (
+            SELECT 1
+            FROM (
+                SELECT d.MaSP, SUM(d.SoLuong) AS SoLuongYeuCau
+                FROM dbo.CHITIETBANHANG d
+                WHERE d.MaHD = @MaHD AND d.MaSP IS NOT NULL
+                GROUP BY d.MaSP
+            ) y
+            LEFT JOIN dbo.TONKHO t
+                   ON t.MaCN = @MaCN AND t.MaSP = y.MaSP
+            WHERE ISNULL(t.SoLuongTon, 0) < y.SoLuongYeuCau
+        )
+            THROW 52006, N'Tồn kho không đủ cho một hoặc nhiều sản phẩm khi thanh toán.', 1;
+
+        -- Trừ kho theo sản phẩm (đã kiểm tra đủ). Chỉ chạy khi DaTruKho = 0.
+        IF @DaTruKho = 0
+        BEGIN
+            UPDATE t
+            SET t.SoLuongTon = t.SoLuongTon - x.SoLuongYeuCau
+            FROM dbo.TONKHO t
+            JOIN (
+                SELECT d.MaSP, SUM(d.SoLuong) AS SoLuongYeuCau
+                FROM dbo.CHITIETBANHANG d
+                WHERE d.MaHD = @MaHD AND d.MaSP IS NOT NULL
+                GROUP BY d.MaSP
+            ) x ON x.MaSP = t.MaSP AND t.MaCN = @MaCN;
+
+            SET @SoStock = (
+                SELECT COUNT(*)
+                FROM (
+                    SELECT d.MaSP
+                    FROM dbo.CHITIETBANHANG d
+                    WHERE d.MaHD = @MaHD AND d.MaSP IS NOT NULL
+                    GROUP BY d.MaSP
+                ) p
+            );
+        END
+
+        -- Kích hoạt gói: một DANGKYGOI cho mỗi MaGoi trong hóa đơn, nếu chưa có.
+        INSERT INTO dbo.DANGKYGOI
+            (MaDKG, MaHV, MaGoi, MaHD, NgayBD, NgayHetHan, SoBuoiConLai, GiaBan, TrangThai)
+        SELECT
+            N'DG' + RIGHT(N'00000000' + CONVERT(NVARCHAR(10), NEXT VALUE FOR dbo.Seq_MaDKG, 0), 8),
+            @MaHV,
+            d.MaGoi,
+            @MaHD,
+            @NgayBD,
+            DATEADD(MONTH, p.ThoiHan, @NgayBD),
+            CASE WHEN p.LoaiGoi = N'PT 1-1' THEN ip.SoBuoiPT ELSE NULL END,
+            d.DonGia,
+            N'Đang hoạt động'
+        FROM (
+            SELECT d.MaGoi, MAX(d.DonGia) AS DonGia
+            FROM dbo.CHITIETBANHANG d
+            WHERE d.MaHD = @MaHD AND d.MaGoi IS NOT NULL
+            GROUP BY d.MaGoi
+        ) d
+        JOIN dbo.GOIDICHVU p ON p.MaGoi = d.MaGoi
+        LEFT JOIN dbo.GOIPT ip ON ip.MaGoi = d.MaGoi
+        WHERE NOT EXISTS (
+            SELECT 1 FROM dbo.DANGKYGOI k
+            WHERE k.MaHD = @MaHD AND k.MaGoi = d.MaGoi
+        );
+
+        SET @SoGoi = @@ROWCOUNT;
+
+        -- Chốt trạng thái thanh toán và cờ đã trừ kho.
+        UPDATE dbo.HOADON
+        SET HinhThucTT = @HinhThucTT,
+            TrangThai = N'Đã thanh toán',
+            DaTruKho = 1
+        WHERE MaHD = @MaHD
+          AND TrangThai = N'Chờ thanh toán';
+
+        IF @@ROWCOUNT = 0
+            THROW 52007, N'Cập nhật hóa đơn thất bại (trạng thái đã thay đổi).', 1;
+
+        -- Loyalty: 1 điểm / 100.000 VNĐ (làm tròn xuống); không đổi HangTV.
+        SET @SoDiem = CAST(@TongTien / 100000 AS INT);
+        UPDATE dbo.HOIVIEN
+        SET DiemLoyalty = DiemLoyalty + @SoDiem,
+            ChiTieuNam = ChiTieuNam + @TongTien
+        WHERE MaHV = @MaHV;
+
+        IF @OwnsTransaction = 1
+        BEGIN
+            SET XACT_ABORT ON;
+            COMMIT TRANSACTION;
+        END
+
+        SELECT @MaHD AS MaHD,
+               N'Đã thanh toán' AS TrangThai,
+               @TongTien AS TongTien,
+               @SoDiem AS SoDiem,
+               @SoGoi AS SoGoi,
+               @SoStock AS SoStock;
+    END TRY
+    BEGIN CATCH
+        SET @ErrorNumber = ERROR_NUMBER();
+        SET @ErrorMessage = ERROR_MESSAGE();
+        SET @XactState = XACT_STATE();
+        SET @RollbackOk = 0;
+
+        IF @XactState = -1
+        BEGIN
+            IF @OwnsTransaction = 1
+            BEGIN
+                BEGIN TRY
+                    ROLLBACK TRANSACTION;
+                    SET @RollbackOk = 1;
+                END TRY
+                BEGIN CATCH
+                    SET @RollbackOk = 0;
+                END CATCH
+            END
+
+            IF @OwnsTransaction = 1 AND @RollbackOk = 1
+            BEGIN
+                IF @ErrorNumber >= 50000
+                    THROW @ErrorNumber, @ErrorMessage, 1;
+                ELSE
+                    THROW;
+                RETURN;
+            END
+
+            SET @ErrorMessage = @ErrorMessage
+                + CASE
+                      WHEN @OwnsTransaction = 1
+                          THEN N' (Procedure thử rollback toàn bộ transaction nhưng rollback thất bại; caller cần kiểm tra transaction.)'
+                      ELSE N' (Transaction bị uncommittable: XACT_STATE = -1; caller phải ROLLBACK transaction trước khi tiếp tục.)'
+                  END;
+
+            SET @ErrorMessage = LEFT(@ErrorMessage, 2048);
+            THROW 52010, @ErrorMessage, 1;
+            RETURN;
+        END
+
+        ELSE IF @XactState = 1
+        BEGIN
+            IF @OwnsTransaction = 1
+            BEGIN
+                BEGIN TRY
+                    ROLLBACK TRANSACTION;
+                    SET @RollbackOk = 1;
+                END TRY
+                BEGIN CATCH
+                    SET @RollbackOk = 0;
+                END CATCH
+            END
+            ELSE IF @SavepointCreated = 1
+            BEGIN
+                BEGIN TRY
+                    ROLLBACK TRANSACTION sp_ThanhToan_Savepoint;
+                    SET @RollbackOk = 1;
+                END TRY
+                BEGIN CATCH
+                    SET @RollbackOk = 0;
+                END CATCH
+            END
+            ELSE
+            BEGIN
+                SET @ErrorMessage = LEFT(@ErrorMessage + N' (Không có savepoint của procedure; caller phải xử lý transaction.)', 2048);
+                THROW 52010, @ErrorMessage, 1;
+                RETURN;
+            END
+
+            IF @RollbackOk = 1
+            BEGIN
+                IF @ErrorNumber >= 50000
+                    THROW @ErrorNumber, @ErrorMessage, 1;
+                ELSE
+                    THROW;
+                RETURN;
+            END
+
+            SET @ErrorMessage = @ErrorMessage
+                + N' (Procedure thử rollback nhưng rollback thất bại; caller cần kiểm tra transaction.)';
+            SET @ErrorMessage = LEFT(@ErrorMessage, 2048);
+            THROW 52010, @ErrorMessage, 1;
+            RETURN;
+        END
+
+        ELSE IF @XactState = 0
+        BEGIN
+            THROW;
+        END
+    END CATCH;
+END;
+GO
