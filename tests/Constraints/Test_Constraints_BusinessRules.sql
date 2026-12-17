@@ -22,8 +22,9 @@ BEGIN
         PRINT N'[PASS] ' + @TestName;
     ELSE
     BEGIN
+        DECLARE @Msg NVARCHAR(2048) = N'Test failed: ' + @TestName;
         PRINT N'[FAIL] ' + @TestName + N' - Expected: ' + CAST(@Expected AS NVARCHAR(MAX)) + N', Actual: ' + CAST(@Actual AS NVARCHAR(MAX));
-        THROW 50000, N'Test failed: ' + @TestName, 1;
+        THROW 50000, @Msg, 1;
     END
 END;
 GO

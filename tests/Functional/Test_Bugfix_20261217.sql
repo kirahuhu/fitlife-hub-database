@@ -7,7 +7,8 @@
 --   B4. trg_HOADON_DaTruKho (16): không trừ kho lần 2 khi deploy cùng SP
 --   B5. trg_CHECKIN_BatDau (17): HV gói PT 1-1 check-in được; sp_CheckIn trả MaCheckIn
 --   B6. trg_CHECKIN_KhongSuaLog (18): check-out được; sửa TGRa lần 2 / DELETE bị chặn
--- An toàn: chạy trong 3 transaction đều ROLLBACK (kể cả CREATE TRIGGER tùy chọn).
+--   B7. RB26/RB32: dùng được gói trong ngày hết hạn (fn_KiemTraQuyenCheckIn, sp_DatLichPT)
+-- An toàn: chạy trong 4 transaction đều ROLLBACK (kể cả CREATE TRIGGER tùy chọn).
 --   Lỗi THROW trong trigger làm transaction doomed nên mỗi case âm là thao tác cuối của một transaction.
 --   Yêu cầu: 5 bảng giao dịch đang rỗng (DB vừa deploy + seed).
 -- Chạy: sqlcmd -S <server> -E -C -b -f 65001 -i tests/Functional/Test_Bugfix_20261217.sql
@@ -180,6 +181,62 @@ BEGIN CATCH
 END CATCH;
 GO
 
+-- =====================================================================
+-- Transaction D: B7 — RB26/RB32 dùng được gói trong NGÀY HẾT HẠN
+--   (NgayBD <= ngày dùng <= NgayHetHan), hết hạn từ hôm sau.
+-- =====================================================================
+BEGIN TRANSACTION;
+GO
+SET XACT_ABORT OFF;
+BEGIN TRY
+    DECLARE @Today DATE = CAST(SYSDATETIME() AS DATE);
+    DECLARE @ct dbo.TTp_ChiTietHoaDon;
+    DECLARE @inv TABLE (MaHD CHAR(10), TongTien DECIMAL(15,0), SoDong INT);
+    DECLARE @pay TABLE (MaHD CHAR(10), TrangThai NVARCHAR(20), TongTien DECIMAL(15,0), SoDiem INT, SoGoi INT, SoStock INT);
+    DECLARE @lh TABLE (MaLH CHAR(10), MaDKG CHAR(10), MaPT CHAR(10), MaCN CHAR(5), NgayGioTap DATETIME2, TrangThai NVARCHAR(20));
+    DECLARE @MaHD CHAR(10), @MaDKG CHAR(10);
+
+    INSERT INTO @ct VALUES (NULL, N'GV007', 1); -- PT 1-1 30 ngày
+    INSERT INTO @inv EXEC dbo.sp_LapHoaDon @MaHV = N'HV0004', @MaNV = N'NV0001', @MaCN = N'CN001', @ChiTiet = @ct, @GiamGia = 0;
+    SELECT @MaHD = MaHD FROM @inv;
+    INSERT INTO @pay EXEC dbo.sp_ThanhToanHoaDon @MaHD = @MaHD, @HinhThucTT = N'Tiền mặt';
+    SELECT @MaDKG = MaDKG FROM dbo.DANGKYGOI WHERE MaHD = @MaHD;
+
+    -- Giả lập: hôm nay là ngày cuối của gói
+    UPDATE dbo.DANGKYGOI SET NgayBD = DATEADD(DAY, -30, @Today), NgayHetHan = @Today WHERE MaDKG = @MaDKG;
+
+    DECLARE @Now DATETIME2 = SYSDATETIME();
+    DECLARE @Mai DATETIME2 = DATEADD(DAY, 1, @Now);
+    IF NOT EXISTS (SELECT 1 FROM dbo.fn_KiemTraQuyenCheckIn(N'HV0004', N'CN001', @Now) WHERE HasRight = 1 AND MaDKG = @MaDKG)
+        THROW 59010, N'B7a FAIL: không check-in được trong ngày hết hạn (RB32).', 1;
+    IF EXISTS (SELECT 1 FROM dbo.fn_KiemTraQuyenCheckIn(N'HV0004', N'CN001', @Mai) WHERE HasRight = 1)
+        THROW 59011, N'B7b FAIL: vẫn check-in được sau ngày hết hạn.', 1;
+    PRINT N'B7a/b PASS: check-in được trong ngày hết hạn, hôm sau bị từ chối.';
+
+    DECLARE @GioTap DATETIME2 = DATEADD(HOUR, 20, CAST(@Today AS DATETIME2)); -- 20:00 hôm nay
+    INSERT INTO @lh EXEC dbo.sp_DatLichPT @MaDKG = @MaDKG, @MaPT = N'NV0013', @MaCN = N'CN001', @NgayGioTap = @GioTap;
+    IF NOT EXISTS (SELECT 1 FROM @lh WHERE MaDKG = @MaDKG)
+        THROW 59012, N'B7c FAIL: không đặt được lịch PT trong ngày hết hạn (RB26).', 1;
+    PRINT N'B7c PASS: đặt được lịch PT trong ngày hết hạn.';
+
+    -- Case âm cuối transaction: đặt lịch ngày mai -> 53002
+    DECLARE @GioTapMai DATETIME2 = DATEADD(DAY, 1, @GioTap);
+    BEGIN TRY
+        EXEC dbo.sp_DatLichPT @MaDKG = @MaDKG, @MaPT = N'NV0013', @MaCN = N'CN001', @NgayGioTap = @GioTapMai;
+        THROW 59013, N'B7d FAIL: vẫn đặt được lịch PT sau ngày hết hạn.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() NOT IN (53002, 53010) OR ERROR_MESSAGE() NOT LIKE N'%het han%' THROW;
+        PRINT N'B7d PASS: đặt lịch sau ngày hết hạn bị từ chối (53002).';
+    END CATCH;
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+GO
+
 -- Kiểm tra cuối: không để lại trigger tùy chọn / dữ liệu test
 IF OBJECT_ID(N'dbo.trg_HOADON_DaTruKho') IS NOT NULL
    OR OBJECT_ID(N'dbo.trg_CHECKIN_BatDau') IS NOT NULL
@@ -187,5 +244,5 @@ IF OBJECT_ID(N'dbo.trg_HOADON_DaTruKho') IS NOT NULL
    OR EXISTS (SELECT 1 FROM dbo.HOADON) OR EXISTS (SELECT 1 FROM dbo.CHECKIN)
    OR EXISTS (SELECT 1 FROM dbo.DANGKYGOI)
     THROW 59999, N'FAIL: còn sót trigger tùy chọn hoặc dữ liệu test sau ROLLBACK.', 1;
-PRINT N'FINAL PASS: B1-B6 đạt; đã ROLLBACK toàn bộ (trigger tùy chọn + dữ liệu test).';
+PRINT N'FINAL PASS: B1-B7 đạt; đã ROLLBACK toàn bộ (trigger tùy chọn + dữ liệu test).';
 GO

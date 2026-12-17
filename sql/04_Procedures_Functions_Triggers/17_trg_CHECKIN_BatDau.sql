@@ -55,7 +55,7 @@ BEGIN
             WHERE dk.MaHV = i.MaHV
               AND dk.TrangThai = N'Đang hoạt động'
               AND dk.NgayBD <= CAST(i.TGVao AS DATE)
-              AND dk.NgayHetHan > CAST(i.TGVao AS DATE)
+              AND dk.NgayHetHan >= CAST(i.TGVao AS DATE)  -- RB32
               AND g.TrangThaiKD = N'Đang kinh doanh'
               AND EXISTS (
                   SELECT 1 FROM dbo.CHINHANH_TIENICH ct

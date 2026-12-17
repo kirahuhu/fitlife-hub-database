@@ -3,12 +3,13 @@
 -- Mục tiêu: Check-in hội viên sau khi kiểm tra quyền qua fn_KiemTraQuyenCheckIn.
 -- Database: FitLifeHub (SQL Server 2022)
 -- Trạng thái: ĐÃ DEPLOY. Sửa 2026-12-17: gọi fn_KiemTraQuyenCheckIn kèm @MaCN (RB32);
---   lấy MaCheckIn theo (MaHV, TGVao).
+--   lấy MaCheckIn theo (MaHV, TGVao); sp_getapplock theo MaHV chống 2 session
+--   cùng lọt qua kiểm tra 54002 (phát hiện bằng tests/Concurrency/Auto CC04).
 -- =====================================================================
 -- Input: @MaHV, @MaCN, @TGVao = NULL (mặc định SYSDATETIME), @CuaKiemSoat = NULL
 -- Output: result set (MaCheckIn, MaHV, MaCN, TGVao, TGRa, CuaKiemSoat)
 -- Lỗi: 54001 không có quyền check-in; 54002 đã có check-in chưa ra;
---       54010 lỗi bọc transaction.
+--       54003 không lấy được khóa theo hội viên; 54010 lỗi bọc transaction.
 -- =====================================================================
 
 USE FitLifeHub;
@@ -41,7 +42,9 @@ BEGIN
             @MaDKG CHAR(10),
             @MaGoi CHAR(10),
             @LyDo NVARCHAR(200),
-            @MaCheckIn BIGINT;
+            @MaCheckIn BIGINT,
+            @LockResult INT,
+            @LockResource NVARCHAR(255);
 
     BEGIN TRY
         IF @InOuterTran = 0
@@ -54,6 +57,16 @@ BEGIN
             SAVE TRANSACTION sp_CheckIn_Savepoint;
             SET @SavepointCreated = 1;
         END
+
+        -- Khóa theo hội viên: hai lượt quẹt thẻ cùng lúc không cùng qua kiểm tra 54002.
+        SET @LockResource = N'CHECKIN_' + @MaHV;
+        EXEC @LockResult = sp_getapplock
+            @Resource = @LockResource,
+            @LockMode = 'Exclusive',
+            @LockOwner = 'Transaction',
+            @LockTimeout = 5000;
+        IF @LockResult < 0
+            THROW 54003, N'Không lấy được khóa check-in cho hội viên (timeout hoặc deadlock).', 1;
 
         SELECT @HasRight = HasRight, @MaDKG = MaDKG, @MaGoi = MaGoi, @LyDo = LyDo
         FROM dbo.fn_KiemTraQuyenCheckIn(@MaHV, @MaCN, @TGVao);  -- RB32: kiểm tra cả chi nhánh

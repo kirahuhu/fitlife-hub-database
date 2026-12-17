@@ -121,11 +121,12 @@ GO
 -- 5.6 Tra cứu hóa đơn vừa tạo (dùng view)
 -- Input: MaHD từ kết quả trên
 -- =====================================================================
--- Thay MaHD bằng kết quả từ các case trên
-DECLARE @MaHD_Lookup CHAR(10) = N'HD00000001';
-
-SELECT * FROM dbo.vw_HoaDon_ThanhToan
-WHERE MaHD = @MaHD_Lookup;
+-- Lấy 5 hóa đơn vừa lập ở các case 5.1–5.5 (không ghi cứng MaHD vì Seq_MaHD
+-- không quay lại khi rollback, nên số hóa đơn phụ thuộc lịch sử chạy)
+SELECT TOP (5) v.*
+FROM dbo.vw_HoaDon_ThanhToan v
+WHERE v.MaHV = N'HV0001' AND v.MaCN = N'CN001'
+ORDER BY v.MaHD DESC;
 GO
 
 -- =====================================================================

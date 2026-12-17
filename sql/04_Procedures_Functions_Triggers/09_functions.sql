@@ -42,7 +42,7 @@ OUTER APPLY (
     WHERE k.MaHV = @MaHV
       AND k.TrangThai = N'Đang hoạt động'
       AND k.NgayBD <= CAST(@ThoiDiem AS DATE)
-      AND k.NgayHetHan > CAST(@ThoiDiem AS DATE)
+      AND k.NgayHetHan >= CAST(@ThoiDiem AS DATE)  -- RB32: NgayBD <= TGVao <= NgayHetHan
       AND p.TrangThaiKD = N'Đang kinh doanh'
       AND (@MaCN IS NULL OR EXISTS (
             SELECT 1 FROM dbo.CHINHANH_TIENICH ct

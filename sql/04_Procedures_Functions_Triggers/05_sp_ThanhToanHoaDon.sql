@@ -71,7 +71,7 @@ BEGIN
                @MaHV = MaHV,
                @MaCN = MaCN,
                @DaTruKho = DaTruKho
-        FROM dbo.HOADON
+        FROM dbo.HOADON WITH (UPDLOCK, ROWLOCK)  -- serialize thanh toán cùng HĐ: session sau chờ rồi early return
         WHERE MaHD = @MaHD;
 
         IF @@ROWCOUNT = 0
@@ -115,7 +115,7 @@ BEGIN
                 WHERE d.MaHD = @MaHD AND d.MaSP IS NOT NULL
                 GROUP BY d.MaSP
             ) y
-            LEFT JOIN dbo.TONKHO t
+            LEFT JOIN dbo.TONKHO t WITH (UPDLOCK, ROWLOCK)  -- giữ khóa dòng tồn kho đến hết transaction (chống stock race)
                    ON t.MaCN = @MaCN AND t.MaSP = y.MaSP
             WHERE ISNULL(t.SoLuongTon, 0) < y.SoLuongYeuCau
         )
