@@ -7,73 +7,40 @@ const state = {
   members: [],
   selectedMaHV: null,
   filtersInitialized: false,
+
+  // Tab 2: Invoices
+  catalog: {
+    activeMaCN: 'CN001',
+    branches: [],
+    members: [],
+    staff: [],
+    packages: [],
+    products: [],
+  },
+  pickerKind: 'package', // 'package' | 'product'
+  showStoppedItems: false,
+  cart: [], // [{ kind, code, name, sub, unitPrice, qty, stock }]
+  invoiceStatusFilter: '',
+  invoiceSearchQuery: '',
+  invoices: [],
+  selectedMaHD: null,
+  selectedInvoiceData: null,
+
+  // Tab 3: Check-in / Check-out
+  checkInBranchFilter: '',
 };
-
-/* ==================== DOM REFERENCES ==================== */
-const navButtons = Array.from(document.querySelectorAll('.nav-item[data-tab]'));
-const tabPanels = {
-  members: document.getElementById('panel-members'),
-  invoices: document.getElementById('panel-invoices'),
-  checkin: document.getElementById('panel-checkin'),
-  pt: document.getElementById('panel-pt'),
-};
-
-// Sidebar DB health
-const dbStatusDot = document.getElementById('dbStatusDot');
-const dbStatusLabel = document.getElementById('dbStatusLabel');
-const dbMetaText = document.getElementById('dbMetaText');
-const btnRefreshHealth = document.getElementById('btnRefreshHealth');
-
-// Tab 1: Members
-const kpiTotalMembers = document.getElementById('kpiTotalMembers');
-const kpiActiveMembers = document.getElementById('kpiActiveMembers');
-const kpiActivePackages = document.getElementById('kpiActivePackages');
-const kpiTotalLoyalty = document.getElementById('kpiTotalLoyalty');
-const memberSearchInput = document.getElementById('memberSearchInput');
-const btnClearSearch = document.getElementById('btnClearSearch');
-const tierFilterSelect = document.getElementById('tierFilter');
-const statusChipsWrap = document.getElementById('statusChips');
-const memberCountBadge = document.getElementById('memberCountBadge');
-const membersTableBody = document.getElementById('membersTableBody');
-const btnReloadMembers = document.getElementById('btnReloadMembers');
-
-// Member detail panel
-const memberDetailEmpty = document.getElementById('memberDetailEmpty');
-const memberDetailContent = document.getElementById('memberDetailContent');
-const detailAvatar = document.getElementById('detailAvatar');
-const detailHoTen = document.getElementById('detailHoTen');
-const detailTrangThai = document.getElementById('detailTrangThai');
-const detailMaHV = document.getElementById('detailMaHV');
-const detailHangTV = document.getElementById('detailHangTV');
-const detailLoyalty = document.getElementById('detailLoyalty');
-const detailChiTieu = document.getElementById('detailChiTieu');
-const detailProfileGrid = document.getElementById('detailProfileGrid');
-const detailPkgCount = document.getElementById('detailPkgCount');
-const detailPackagesList = document.getElementById('detailPackagesList');
-const detailInvCount = document.getElementById('detailInvCount');
-const detailInvoicesList = document.getElementById('detailInvoicesList');
-const detailCiCount = document.getElementById('detailCiCount');
-const detailCheckinsList = document.getElementById('detailCheckinsList');
-const btnQuickCheckIn = document.getElementById('btnQuickCheckIn');
-const btnQuickInvoice = document.getElementById('btnQuickInvoice');
-const invoiceSelectedHint = document.getElementById('invoiceSelectedHint');
-
-// Tab 3: Check-in / Check-out
-const checkinForm = document.getElementById('checkinForm');
-const maHVInput = document.getElementById('maHV');
-const maCNSelect = document.getElementById('maCN');
-const cuaInput = document.getElementById('cuaKiemSoat');
-const memberList = document.getElementById('memberList');
-const btnCheckRight = document.getElementById('btnCheckRight');
-const btnCheckOut = document.getElementById('btnCheckOut');
-const resultBox = document.getElementById('resultBox');
-const resultTitle = document.getElementById('resultTitle');
-const resultCode = document.getElementById('resultCode');
-const resultMessage = document.getElementById('resultMessage');
-const resultJson = document.getElementById('resultJson');
 
 /* ==================== HELPERS ==================== */
 const numFmt = new Intl.NumberFormat('vi-VN');
+
+function normalizeText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
+}
 
 function formatVnd(amount) {
   return `${numFmt.format(Number(amount || 0))} ₫`;
@@ -134,6 +101,397 @@ function createEl(tag, className, text) {
   return el;
 }
 
+/* ==================== SEARCHABLE COMBOBOX COMPONENT ==================== */
+const allCombos = [];
+
+class SearchableSelect {
+  constructor(container, { placeholder = 'Chọn...', searchPlaceholder = 'Gõ để tìm...', onChange = null } = {}) {
+    this.container = container;
+    this.placeholder = placeholder;
+    this.searchPlaceholder = searchPlaceholder;
+    this.onChange = onChange;
+    this.options = [];
+    this.filtered = [];
+    this.value = '';
+    this.isOpen = false;
+    this.highlightIndex = -1;
+
+    this._buildDom();
+    allCombos.push(this);
+  }
+
+  _buildDom() {
+    this.trigger = createEl('button', 'combo-trigger');
+    this.trigger.type = 'button';
+    this.trigger.setAttribute('aria-haspopup', 'listbox');
+    this.trigger.setAttribute('aria-expanded', 'false');
+
+    this.triggerText = createEl('span', 'combo-trigger-text combo-trigger-placeholder', this.placeholder);
+    const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    chevron.setAttribute('class', 'combo-chevron');
+    chevron.setAttribute('viewBox', '0 0 24 24');
+    chevron.setAttribute('width', '16');
+    chevron.setAttribute('height', '16');
+    chevron.setAttribute('fill', 'none');
+    chevron.setAttribute('stroke', 'currentColor');
+    chevron.setAttribute('stroke-width', '2.2');
+    chevron.setAttribute('aria-hidden', 'true');
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    poly.setAttribute('points', '6 9 12 15 18 9');
+    chevron.append(poly);
+
+    this.trigger.append(this.triggerText, chevron);
+
+    this.popover = createEl('div', 'combo-popover hidden');
+    const searchWrap = createEl('div', 'combo-search-wrap');
+    searchWrap.innerHTML =
+      '<svg class="combo-search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
+
+    this.searchInput = createEl('input', 'combo-search-input');
+    this.searchInput.type = 'search';
+    this.searchInput.placeholder = this.searchPlaceholder;
+    this.searchInput.autocomplete = 'off';
+    searchWrap.append(this.searchInput);
+
+    this.listEl = createEl('div', 'combo-list');
+    this.listEl.setAttribute('role', 'listbox');
+
+    this.popover.append(searchWrap, this.listEl);
+    this.container.replaceChildren(this.trigger, this.popover);
+
+    this.trigger.addEventListener('click', () => {
+      if (this.isOpen) this.close();
+      else this.open();
+    });
+
+    this.searchInput.addEventListener('input', () => {
+      this._filter(this.searchInput.value);
+    });
+
+    this.searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (this.filtered.length) {
+          this.highlightIndex = (this.highlightIndex + 1) % this.filtered.length;
+          this._updateHighlight();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (this.filtered.length) {
+          this.highlightIndex = (this.highlightIndex - 1 + this.filtered.length) % this.filtered.length;
+          this._updateHighlight();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (this.filtered[this.highlightIndex]) {
+          this._choose(this.filtered[this.highlightIndex].value, true);
+        } else if (this.filtered.length === 1) {
+          this._choose(this.filtered[0].value, true);
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.close();
+        this.trigger.focus();
+      }
+    });
+  }
+
+  setOptions(options, preferredValue = null) {
+    this.options = options.map((o) => ({
+      ...o,
+      _search: normalizeText(`${o.label || ''} ${o.sub || ''} ${o.badge || ''} ${o.searchText || ''} ${o.value || ''}`),
+    }));
+
+    const candidate = preferredValue !== null ? preferredValue : this.value;
+    if (this.options.some((o) => o.value === candidate)) {
+      this.value = candidate;
+    } else if (this.options.length > 0) {
+      this.value = this.options[0].value;
+    } else {
+      this.value = '';
+    }
+
+    this._renderTrigger();
+    if (this.isOpen) {
+      this._filter(this.searchInput.value);
+    }
+  }
+
+  setValue(val, triggerChange = false) {
+    if (!this.options.some((o) => o.value === val)) return false;
+    this.value = val;
+    this._renderTrigger();
+    if (triggerChange && this.onChange) {
+      this.onChange(this.value);
+    }
+    return true;
+  }
+
+  getValue() {
+    return this.value;
+  }
+
+  open() {
+    for (const other of allCombos) {
+      if (other !== this && other.isOpen) other.close();
+    }
+    this.isOpen = true;
+    this.container.classList.add('is-open');
+    this.popover.classList.remove('hidden');
+    this.trigger.setAttribute('aria-expanded', 'true');
+    this.searchInput.value = '';
+    this._filter('');
+    setTimeout(() => this.searchInput.focus(), 0);
+  }
+
+  close() {
+    this.isOpen = false;
+    this.container.classList.remove('is-open');
+    this.popover.classList.add('hidden');
+    this.trigger.setAttribute('aria-expanded', 'false');
+  }
+
+  _filter(rawQuery) {
+    const q = normalizeText(rawQuery);
+    this.filtered = q ? this.options.filter((o) => o._search.includes(q)) : [...this.options];
+    const selectedIdx = this.filtered.findIndex((o) => o.value === this.value);
+    this.highlightIndex = selectedIdx >= 0 ? selectedIdx : this.filtered.length ? 0 : -1;
+    this._renderList();
+  }
+
+  _renderList() {
+    if (!this.filtered.length) {
+      this.listEl.replaceChildren(createEl('div', 'combo-empty', 'Không tìm thấy kết quả phù hợp'));
+      return;
+    }
+
+    const nodes = this.filtered.map((opt, idx) => {
+      const btn = createEl(
+        'button',
+        `combo-option${opt.value === this.value ? ' is-selected' : ''}${idx === this.highlightIndex ? ' is-highlighted' : ''}`
+      );
+      btn.type = 'button';
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', String(opt.value === this.value));
+
+      const top = createEl('div', 'combo-opt-top');
+      top.append(createEl('span', 'combo-opt-label', opt.label));
+      if (opt.badge) {
+        top.append(createEl('span', `combo-opt-badge ${opt.badgeClass || ''}`.trim(), opt.badge));
+      }
+      btn.append(top);
+
+      if (opt.sub) {
+        btn.append(createEl('div', 'combo-opt-sub', opt.sub));
+      }
+
+      btn.addEventListener('click', () => this._choose(opt.value, true));
+      return btn;
+    });
+
+    this.listEl.replaceChildren(...nodes);
+  }
+
+  _updateHighlight() {
+    const btns = this.listEl.querySelectorAll('.combo-option');
+    btns.forEach((b, i) => {
+      const active = i === this.highlightIndex;
+      b.classList.toggle('is-highlighted', active);
+      if (active) b.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  _choose(val, emitChange) {
+    const changed = val !== this.value;
+    this.value = val;
+    this._renderTrigger();
+    this.close();
+    this.trigger.focus();
+    if (emitChange && changed && this.onChange) {
+      this.onChange(this.value);
+    }
+  }
+
+  _renderTrigger() {
+    const found = this.options.find((o) => o.value === this.value);
+    if (!found) {
+      this.triggerText.textContent = this.placeholder;
+      this.triggerText.classList.add('combo-trigger-placeholder');
+      return;
+    }
+    this.triggerText.textContent = found.triggerLabel || found.label;
+    this.triggerText.classList.remove('combo-trigger-placeholder');
+  }
+}
+
+document.addEventListener('click', (e) => {
+  for (const combo of allCombos) {
+    if (combo.isOpen && !combo.container.contains(e.target)) {
+      combo.close();
+    }
+  }
+});
+
+/* ==================== DOM REFERENCES ==================== */
+const navButtons = Array.from(document.querySelectorAll('.nav-item[data-tab]'));
+const tabPanels = {
+  members: document.getElementById('panel-members'),
+  invoices: document.getElementById('panel-invoices'),
+  checkin: document.getElementById('panel-checkin'),
+  pt: document.getElementById('panel-pt'),
+};
+
+// Sidebar status
+const dbStatusDot = document.getElementById('dbStatusDot');
+const dbStatusLabel = document.getElementById('dbStatusLabel');
+const dbMetaText = document.getElementById('dbMetaText');
+const btnRefreshHealth = document.getElementById('btnRefreshHealth');
+
+// Tab 1: Members
+const kpiTotalMembers = document.getElementById('kpiTotalMembers');
+const kpiActiveMembers = document.getElementById('kpiActiveMembers');
+const kpiActivePackages = document.getElementById('kpiActivePackages');
+const kpiTotalLoyalty = document.getElementById('kpiTotalLoyalty');
+const memberSearchInput = document.getElementById('memberSearchInput');
+const btnClearSearch = document.getElementById('btnClearSearch');
+const tierFilterSelect = document.getElementById('tierFilter');
+const statusChipsWrap = document.getElementById('statusChips');
+const memberCountBadge = document.getElementById('memberCountBadge');
+const membersTableBody = document.getElementById('membersTableBody');
+const btnReloadMembers = document.getElementById('btnReloadMembers');
+
+// Member detail panel
+const memberDetailEmpty = document.getElementById('memberDetailEmpty');
+const memberDetailContent = document.getElementById('memberDetailContent');
+const detailAvatar = document.getElementById('detailAvatar');
+const detailHoTen = document.getElementById('detailHoTen');
+const detailTrangThai = document.getElementById('detailTrangThai');
+const detailMaHV = document.getElementById('detailMaHV');
+const detailHangTV = document.getElementById('detailHangTV');
+const detailLoyalty = document.getElementById('detailLoyalty');
+const detailChiTieu = document.getElementById('detailChiTieu');
+const detailProfileGrid = document.getElementById('detailProfileGrid');
+const detailPkgCount = document.getElementById('detailPkgCount');
+const detailPackagesList = document.getElementById('detailPackagesList');
+const detailInvCount = document.getElementById('detailInvCount');
+const detailInvoicesList = document.getElementById('detailInvoicesList');
+const detailCiCount = document.getElementById('detailCiCount');
+const detailCheckinsList = document.getElementById('detailCheckinsList');
+const btnQuickCheckIn = document.getElementById('btnQuickCheckIn');
+const btnQuickInvoice = document.getElementById('btnQuickInvoice');
+
+// Tab 2: Invoices
+const btnReloadInvoices = document.getElementById('btnReloadInvoices');
+const invBranchStockTag = document.getElementById('invBranchStockTag');
+const invGiamGiaInput = document.getElementById('invGiamGia');
+const btnPickPackage = document.getElementById('btnPickPackage');
+const btnPickProduct = document.getElementById('btnPickProduct');
+const chkShowStopped = document.getElementById('chkShowStopped');
+const invItemLabel = document.getElementById('invItemLabel');
+const invItemQtyInput = document.getElementById('invItemQty');
+const btnAddCartItem = document.getElementById('btnAddCartItem');
+const invSelectedItemNote = document.getElementById('invSelectedItemNote');
+const cartCountBadge = document.getElementById('cartCountBadge');
+const cartTableBody = document.getElementById('cartTableBody');
+const cartSubtotalEl = document.getElementById('cartSubtotal');
+const cartDiscountEl = document.getElementById('cartDiscount');
+const cartGrandTotalEl = document.getElementById('cartGrandTotal');
+const btnSubmitInvoice = document.getElementById('btnSubmitInvoice');
+const btnClearCart = document.getElementById('btnClearCart');
+const invoiceResultBox = document.getElementById('invoiceResultBox');
+const invoiceResultTitle = document.getElementById('invoiceResultTitle');
+const invoiceResultCode = document.getElementById('invoiceResultCode');
+const invoiceResultMessage = document.getElementById('invoiceResultMessage');
+const invoiceStatusChips = document.getElementById('invoiceStatusChips');
+const invoiceSearchInput = document.getElementById('invoiceSearchInput');
+const invoiceCountBadge = document.getElementById('invoiceCountBadge');
+const invoicesTableBody = document.getElementById('invoicesTableBody');
+const invoiceDetailEmpty = document.getElementById('invoiceDetailEmpty');
+const invoiceDetailContent = document.getElementById('invoiceDetailContent');
+const invDetMaHD = document.getElementById('invDetMaHD');
+const invDetHoiVien = document.getElementById('invDetHoiVien');
+const invDetStatus = document.getElementById('invDetStatus');
+const invDetMeta = document.getElementById('invDetMeta');
+const invDetItemCount = document.getElementById('invDetItemCount');
+const invDetItemsList = document.getElementById('invDetItemsList');
+const payInvoiceSection = document.getElementById('payInvoiceSection');
+const payInvoiceForm = document.getElementById('payInvoiceForm');
+const payMethodSelect = document.getElementById('payMethod');
+const payAmountInput = document.getElementById('payAmount');
+const btnPayInvoice = document.getElementById('btnPayInvoice');
+const payErrorBox = document.getElementById('payErrorBox');
+const payErrorTitle = document.getElementById('payErrorTitle');
+const payErrorCode = document.getElementById('payErrorCode');
+const payErrorMessage = document.getElementById('payErrorMessage');
+const payActivationSection = document.getElementById('payActivationSection');
+const payEarnedBadge = document.getElementById('payEarnedBadge');
+const payMemberLoyalty = document.getElementById('payMemberLoyalty');
+const payMemberSpend = document.getElementById('payMemberSpend');
+const payPkgCount = document.getElementById('payPkgCount');
+const payActivatedPackages = document.getElementById('payActivatedPackages');
+const payStockWrap = document.getElementById('payStockWrap');
+const payStockList = document.getElementById('payStockList');
+const btnGoCheckInAfterPay = document.getElementById('btnGoCheckInAfterPay');
+
+// Tab 3: Check-in / Check-out
+const btnReloadCheckIn = document.getElementById('btnReloadCheckIn');
+const kpiInGymCount = document.getElementById('kpiInGymCount');
+const kpiRecentCheckInCount = document.getElementById('kpiRecentCheckInCount');
+const kpiCheckInBranchLabel = document.getElementById('kpiCheckInBranchLabel');
+const activeCheckInsBody = document.getElementById('activeCheckInsBody');
+const recentCheckInsBody = document.getElementById('recentCheckInsBody');
+const recentCheckInBadge = document.getElementById('recentCheckInBadge');
+const checkinForm = document.getElementById('checkinForm');
+const cuaInput = document.getElementById('cuaKiemSoat');
+const btnCheckRight = document.getElementById('btnCheckRight');
+const btnCheckOut = document.getElementById('btnCheckOut');
+const resultBox = document.getElementById('resultBox');
+const resultTitle = document.getElementById('resultTitle');
+const resultCode = document.getElementById('resultCode');
+const resultMessage = document.getElementById('resultMessage');
+
+/* ==================== INIT SEARCHABLE SELECTS ==================== */
+const comboInvMaHV = new SearchableSelect(document.getElementById('comboInvMaHV'), {
+  placeholder: 'Chọn hội viên...',
+  searchPlaceholder: 'Tìm tên, SĐT hoặc mã hội viên...',
+});
+
+const comboInvMaCN = new SearchableSelect(document.getElementById('comboInvMaCN'), {
+  placeholder: 'Chọn chi nhánh...',
+  searchPlaceholder: 'Tìm tên hoặc mã chi nhánh...',
+  onChange: (maCN) => loadInvoiceCatalog(maCN),
+});
+
+const comboInvMaNV = new SearchableSelect(document.getElementById('comboInvMaNV'), {
+  placeholder: 'Chọn nhân viên...',
+  searchPlaceholder: 'Tìm tên, chức vụ hoặc mã NV...',
+});
+
+const comboInvItem = new SearchableSelect(document.getElementById('comboInvItem'), {
+  placeholder: 'Chọn gói dịch vụ hoặc sản phẩm...',
+  searchPlaceholder: 'Tìm tên gói, sản phẩm hoặc mã...',
+  onChange: () => updateSelectedItemNote(),
+});
+
+const comboCiMaHV = new SearchableSelect(document.getElementById('comboCiMaHV'), {
+  placeholder: 'Chọn hội viên...',
+  searchPlaceholder: 'Tìm tên, SĐT hoặc mã hội viên...',
+});
+
+const comboCiMaCN = new SearchableSelect(document.getElementById('comboCiMaCN'), {
+  placeholder: 'Chọn chi nhánh...',
+  searchPlaceholder: 'Tìm tên hoặc mã chi nhánh...',
+});
+
+const comboActiveBranch = new SearchableSelect(document.getElementById('comboActiveBranch'), {
+  placeholder: 'Tất cả chi nhánh',
+  searchPlaceholder: 'Tìm chi nhánh cần lọc...',
+  onChange: (val) => {
+    state.checkInBranchFilter = val;
+    loadActiveCheckIns();
+  },
+});
+
 /* ==================== TAB NAVIGATION ==================== */
 function switchTab(tabName) {
   if (!tabPanels[tabName]) return;
@@ -160,25 +518,25 @@ navButtons.forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
-/* ==================== DB HEALTH ==================== */
+/* ==================== SYSTEM STATUS ==================== */
 async function loadHealth() {
   dbStatusDot.className = 'status-dot is-pending';
-  dbStatusLabel.textContent = 'Đang kiểm tra DB...';
+  dbStatusLabel.textContent = 'Đang kiểm tra...';
   try {
-    const { status, body } = await fetchJson('/api/health');
+    const { body } = await fetchJson('/api/health');
     if (body.ok) {
       dbStatusDot.className = 'status-dot is-ok';
-      dbStatusLabel.textContent = `Đã kết nối: ${body.data.DatabaseName}`;
-      dbMetaText.textContent = `${body.data.ServerName} · ${body.data.LoginName} · ${body.data.SoChiNhanh} CN`;
+      dbStatusLabel.textContent = 'Hệ thống sẵn sàng';
+      dbMetaText.textContent = `${body.data.SoChiNhanh} chi nhánh · ${body.data.SoHoiVien} hội viên`;
     } else {
       dbStatusDot.className = 'status-dot is-err';
-      dbStatusLabel.textContent = `Lỗi DB (HTTP ${status})`;
-      dbMetaText.textContent = body.error?.message || 'Không kết nối được SQL Server.';
+      dbStatusLabel.textContent = 'Mất kết nối dữ liệu';
+      dbMetaText.textContent = 'Vui lòng kiểm tra lại dịch vụ hệ thống';
     }
-  } catch (err) {
+  } catch {
     dbStatusDot.className = 'status-dot is-err';
-    dbStatusLabel.textContent = 'Mất kết nối server';
-    dbMetaText.textContent = err.message;
+    dbStatusLabel.textContent = 'Mất kết nối máy chủ';
+    dbMetaText.textContent = 'Không thể liên lạc tới máy chủ';
   }
 }
 
@@ -187,14 +545,12 @@ function populateFilterControls(filters) {
   if (state.filtersInitialized) return;
   state.filtersInitialized = true;
 
-  // Status chips
   const chips = [createStatusChip('', 'Tất cả trạng thái', true)];
   for (const st of filters.trangThaiList || []) {
     chips.push(createStatusChip(st, st, false));
   }
   statusChipsWrap.replaceChildren(...chips);
 
-  // Tier select
   const opts = [createEl('option', '', 'Tất cả hạng TV')];
   opts[0].value = '';
   for (const tier of filters.hangTVList || []) {
@@ -237,7 +593,7 @@ function renderMembersTable(members) {
     const box = createEl('div', 'empty-state-box');
     box.append(
       createEl('strong', '', 'Không tìm thấy hội viên phù hợp'),
-      createEl('p', '', 'Thử tìm theo mã như HV0002, số điện thoại khác hoặc xóa bộ lọc đang chọn.')
+      createEl('p', '', 'Thử tìm theo tên khác, số điện thoại hoặc xóa bộ lọc đang chọn.')
     );
 
     const resetBtn = createEl('button', 'btn btn-secondary btn-sm', 'Xóa bộ lọc');
@@ -258,7 +614,7 @@ function renderMembersTable(members) {
     tr.dataset.mahv = m.MaHV;
 
     const tdCode = document.createElement('td');
-    tdCode.append(createEl('code', 'code-chip', m.MaHV));
+    tdCode.append(createEl('span', 'code-chip', m.MaHV));
 
     const tdName = document.createElement('td');
     tdName.append(
@@ -315,12 +671,11 @@ async function loadMembers() {
   try {
     const { body } = await fetchJson(`/api/members?${params.toString()}`);
     if (!body.ok) {
-      membersTableBody.innerHTML = '';
       const tr = document.createElement('tr');
       const td = createEl('td', 'table-state', body.error?.message || 'Lỗi tải dữ liệu hội viên.');
       td.colSpan = 7;
       tr.append(td);
-      membersTableBody.append(tr);
+      membersTableBody.replaceChildren(tr);
       return;
     }
 
@@ -337,7 +692,7 @@ async function loadMembers() {
     }
   } catch (err) {
     const tr = document.createElement('tr');
-    const td = createEl('td', 'table-state', `Lỗi kết nối: ${err.message}`);
+    const td = createEl('td', 'table-state', `Không thể tải dữ liệu: ${err.message}`);
     td.colSpan = 7;
     tr.append(td);
     membersTableBody.replaceChildren(tr);
@@ -376,7 +731,6 @@ function renderMemberDetail({ member, packages, invoices, checkins }) {
   detailLoyalty.textContent = `${numFmt.format(Number(member.DiemLoyalty || 0))} điểm`;
   detailChiTieu.textContent = formatVnd(member.ChiTieuNam);
 
-  // Profile fields
   const fields = [
     ['Số điện thoại', member.SoDT || '—'],
     ['Email', member.Email || '—'],
@@ -394,15 +748,10 @@ function renderMemberDetail({ member, packages, invoices, checkins }) {
     })
   );
 
-  // Packages
   detailPkgCount.textContent = String(packages.length);
   if (!packages.length) {
     detailPackagesList.replaceChildren(
-      createEl(
-        'p',
-        'empty-note',
-        'Chưa có gói dịch vụ nào. Nếu check-in ngay lúc này, SQL Server sẽ từ chối với mã 54001.'
-      )
+      createEl('p', 'empty-note', 'Chưa có gói dịch vụ nào đang hoạt động.')
     );
   } else {
     detailPackagesList.replaceChildren(
@@ -413,13 +762,14 @@ function renderMemberDetail({ member, packages, invoices, checkins }) {
           createEl('span', '', `${p.TenGoi} (${p.LoaiGoi})`),
           createEl('span', statusBadgeClass(p.TrangThai), p.TrangThai)
         );
-        const ptText = p.SoBuoiConLai !== null && p.SoBuoiConLai !== undefined
-          ? ` · Còn ${p.SoBuoiConLai} buổi PT`
-          : '';
+        const ptText =
+          p.SoBuoiConLai !== null && p.SoBuoiConLai !== undefined
+            ? ` · Còn ${p.SoBuoiConLai} buổi PT`
+            : '';
         const sub = createEl(
           'div',
           'mini-card-sub',
-          `${p.MaDKG} · ${formatDate(p.NgayBD)} → ${formatDate(p.NgayHetHan)}${ptText}`
+          `Hiệu lực: ${formatDate(p.NgayBD)} → ${formatDate(p.NgayHetHan)}${ptText}`
         );
         card.append(top, sub);
         return card;
@@ -427,7 +777,6 @@ function renderMemberDetail({ member, packages, invoices, checkins }) {
     );
   }
 
-  // Recent invoices
   detailInvCount.textContent = String(invoices.length);
   if (!invoices.length) {
     detailInvoicesList.replaceChildren(createEl('p', 'empty-note', 'Chưa có hóa đơn nào.'));
@@ -451,7 +800,6 @@ function renderMemberDetail({ member, packages, invoices, checkins }) {
     );
   }
 
-  // Recent check-ins
   detailCiCount.textContent = String(checkins.length);
   if (!checkins.length) {
     detailCheckinsList.replaceChildren(createEl('p', 'empty-note', 'Chưa có lượt check-in nào.'));
@@ -477,7 +825,6 @@ function renderMemberDetail({ member, packages, invoices, checkins }) {
   }
 }
 
-// Debounced live search
 let searchTimer = null;
 memberSearchInput.addEventListener('input', () => {
   const val = memberSearchInput.value.trim();
@@ -506,26 +853,680 @@ btnReloadMembers.addEventListener('click', loadMembers);
 
 btnQuickCheckIn.addEventListener('click', () => {
   if (state.selectedMaHV) {
-    maHVInput.value = state.selectedMaHV;
+    comboCiMaHV.setValue(state.selectedMaHV);
   }
   switchTab('checkin');
 });
 
 btnQuickInvoice.addEventListener('click', () => {
   if (state.selectedMaHV) {
-    invoiceSelectedHint.textContent = `Đang chọn sẵn hội viên ${state.selectedMaHV} (${detailHoTen.textContent}). Giao diện giỏ hàng TVP & thanh toán sẽ hoàn thiện ở Phần 2.2 và 2.3.`;
+    comboInvMaHV.setValue(state.selectedMaHV);
   }
   switchTab('invoices');
 });
 
+/* ==================== TAB 2: INVOICES ==================== */
+function showInvoiceResult({ ok, title, codeText, message }) {
+  invoiceResultBox.classList.remove('hidden', 'ok', 'error');
+  invoiceResultBox.classList.add(ok ? 'ok' : 'error');
+  invoiceResultTitle.textContent = title;
+  invoiceResultCode.textContent = codeText || '';
+  invoiceResultCode.classList.toggle('hidden', !codeText);
+  invoiceResultMessage.textContent = message;
+}
+
+async function loadInvoiceCatalog(requestedMaCN = '') {
+  const prevMaHV = comboInvMaHV.getValue() || state.selectedMaHV || '';
+  const prevMaNV = comboInvMaNV.getValue() || '';
+  const query = requestedMaCN ? `?maCN=${encodeURIComponent(requestedMaCN)}` : '';
+
+  try {
+    const { body } = await fetchJson(`/api/invoices/catalog${query}`);
+    if (!body.ok) return;
+
+    state.catalog = body.data;
+    const activeBranch = state.catalog.branches.find((b) => b.MaCN === state.catalog.activeMaCN);
+    invBranchStockTag.textContent = activeBranch ? activeBranch.TenCN : state.catalog.activeMaCN;
+
+    comboInvMaCN.setOptions(
+      state.catalog.branches.map((b) => ({
+        value: b.MaCN,
+        label: b.TenCN,
+        triggerLabel: b.TenCN,
+        sub: `${b.MaCN} · ${b.TrangThai}`,
+        badge: b.TrangThai === 'Đang hoạt động' ? 'Hoạt động' : b.TrangThai,
+        badgeClass: b.TrangThai === 'Đang hoạt động' ? 'is-accent' : 'is-muted',
+        searchText: `${b.MaCN} ${b.TenCN}`,
+      })),
+      state.catalog.activeMaCN
+    );
+
+    comboInvMaHV.setOptions(
+      state.catalog.members.map((m) => ({
+        value: m.MaHV,
+        label: m.HoTen,
+        triggerLabel: `${m.HoTen} (${m.SoDT})`,
+        sub: `${m.MaHV} · SĐT: ${m.SoDT} · Hạng ${m.HangTV}`,
+        badge: m.TrangThai === 'Đang hoạt động' ? 'Hoạt động' : m.TrangThai,
+        badgeClass: m.TrangThai === 'Đang hoạt động' ? 'is-accent' : 'is-muted',
+        searchText: `${m.MaHV} ${m.HoTen} ${m.SoDT}`,
+      })),
+      prevMaHV
+    );
+
+    comboInvMaNV.setOptions(
+      state.catalog.staff.map((nv) => ({
+        value: nv.MaNV,
+        label: nv.HoTen,
+        triggerLabel: `${nv.HoTen} (${nv.ChucVu})`,
+        sub: `${nv.MaNV} · ${nv.ChucVu}`,
+        badge: nv.ThuocChiNhanhDangChon ? 'Tại chi nhánh này' : nv.MaCNHienTai || '',
+        badgeClass: nv.ThuocChiNhanhDangChon ? 'is-accent' : 'is-muted',
+        searchText: `${nv.MaNV} ${nv.HoTen} ${nv.ChucVu}`,
+      })),
+      prevMaNV
+    );
+
+    for (const row of state.cart) {
+      if (row.kind === 'product') {
+        const prod = state.catalog.products.find((p) => p.MaSP === row.code);
+        if (prod) row.stock = prod.SoLuongTon;
+      }
+    }
+
+    renderItemPickerOptions();
+    renderCart();
+  } catch {
+    // Bo qua loi tam thoi
+  }
+}
+
+function getVisiblePickerItems() {
+  const list = state.pickerKind === 'package' ? state.catalog.packages : state.catalog.products;
+  if (state.showStoppedItems) return list;
+  return list.filter((it) => it.TrangThaiKD === 'Đang kinh doanh');
+}
+
+function renderItemPickerOptions() {
+  const isPkg = state.pickerKind === 'package';
+  const activeBranch = state.catalog.branches.find((b) => b.MaCN === state.catalog.activeMaCN);
+  const branchName = activeBranch ? activeBranch.TenCN : state.catalog.activeMaCN;
+  invItemLabel.textContent = isPkg ? 'Chọn gói dịch vụ' : `Chọn sản phẩm (Kho ${branchName})`;
+
+  const items = getVisiblePickerItems();
+  const options = items.map((it) => {
+    if (isPkg) {
+      const ptPart = it.SoBuoiPT ? ` · ${it.SoBuoiPT} buổi PT` : '';
+      return {
+        value: it.MaGoi,
+        label: it.TenGoi,
+        triggerLabel: `${it.TenGoi} — ${formatVnd(it.GiaTien)}`,
+        sub: `${it.LoaiGoi} · ${it.ThoiHan} ngày${ptPart} · ${it.TrangThaiKD}`,
+        badge: formatVnd(it.GiaTien),
+        badgeClass: it.TrangThaiKD === 'Đang kinh doanh' ? '' : 'is-muted',
+        searchText: `${it.MaGoi} ${it.TenGoi} ${it.LoaiGoi}`,
+      };
+    }
+    return {
+      value: it.MaSP,
+      label: it.TenSP,
+      triggerLabel: `${it.TenSP} — ${formatVnd(it.GiaBan)}`,
+      sub: `${it.LoaiSP} · Tồn kho: ${it.SoLuongTon} · ${it.TrangThaiKD}`,
+      badge: formatVnd(it.GiaBan),
+      badgeClass: it.SoLuongTon > 0 ? 'is-accent' : 'is-muted',
+      searchText: `${it.MaSP} ${it.TenSP} ${it.LoaiSP}`,
+    };
+  });
+
+  comboInvItem.setOptions(options);
+  updateSelectedItemNote();
+}
+
+function updateSelectedItemNote() {
+  const code = comboInvItem.getValue();
+  if (!code) {
+    invSelectedItemNote.textContent = 'Chọn gói dịch vụ hoặc sản phẩm rồi bấm Thêm vào giỏ.';
+    return;
+  }
+
+  if (state.pickerKind === 'package') {
+    const pkg = state.catalog.packages.find((p) => p.MaGoi === code);
+    if (!pkg) return;
+    const ptPart = pkg.SoBuoiPT ? ` · Gồm ${pkg.SoBuoiPT} buổi PT 1-1` : '';
+    invSelectedItemNote.textContent = `Gói ${pkg.LoaiGoi} · Thời hạn ${pkg.ThoiHan} ngày${ptPart} · ${pkg.TrangThaiKD}`;
+  } else {
+    const sp = state.catalog.products.find((p) => p.MaSP === code);
+    if (!sp) return;
+    invSelectedItemNote.textContent = `Loại: ${sp.LoaiSP} · Tồn kho hiện tại: ${sp.SoLuongTon} · ${sp.TrangThaiKD}`;
+  }
+}
+
+function addSelectedItemToCart() {
+  const code = comboInvItem.getValue();
+  const qty = Number.parseInt(invItemQtyInput.value, 10);
+  if (!code) return;
+  if (!Number.isFinite(qty) || qty <= 0) {
+    showInvoiceResult({
+      ok: false,
+      title: 'Không thể thêm vào giỏ',
+      codeText: '',
+      message: 'Số lượng phải là số nguyên lớn hơn 0.',
+    });
+    return;
+  }
+
+  const existing = state.cart.find((c) => c.kind === state.pickerKind && c.code === code);
+  if (existing) {
+    existing.qty += qty;
+  } else if (state.pickerKind === 'package') {
+    const pkg = state.catalog.packages.find((p) => p.MaGoi === code);
+    if (!pkg) return;
+    state.cart.push({
+      kind: 'package',
+      code: pkg.MaGoi,
+      name: pkg.TenGoi,
+      sub: `${pkg.LoaiGoi} · ${pkg.ThoiHan} ngày`,
+      unitPrice: Number(pkg.GiaTien || 0),
+      qty,
+      stock: null,
+    });
+  } else {
+    const sp = state.catalog.products.find((p) => p.MaSP === code);
+    if (!sp) return;
+    state.cart.push({
+      kind: 'product',
+      code: sp.MaSP,
+      name: sp.TenSP,
+      sub: `${sp.LoaiSP} · Tồn kho: ${sp.SoLuongTon}`,
+      unitPrice: Number(sp.GiaBan || 0),
+      qty,
+      stock: sp.SoLuongTon,
+    });
+  }
+
+  invItemQtyInput.value = '1';
+  renderCart();
+}
+
+function renderCart() {
+  cartCountBadge.textContent = `${state.cart.length} mục`;
+
+  if (!state.cart.length) {
+    const tr = document.createElement('tr');
+    const td = createEl(
+      'td',
+      'table-state',
+      'Chưa có mặt hàng nào trong giỏ. Chọn gói tập hoặc sản phẩm bên trái để thêm.'
+    );
+    td.colSpan = 5;
+    tr.append(td);
+    cartTableBody.replaceChildren(tr);
+  } else {
+    const rows = state.cart.map((item, idx) => {
+      const tr = document.createElement('tr');
+
+      const tdItem = document.createElement('td');
+      const topLine = createEl('div', 'member-name-cell');
+      topLine.append(
+        createEl('span', item.kind === 'package' ? 'tier-badge tier-gold' : 'tier-badge tier-platinum', item.kind === 'package' ? 'Gói' : 'SP'),
+        document.createTextNode(` ${item.name}`)
+      );
+      const stockWarn =
+        item.kind === 'product' && item.stock !== null && item.qty > item.stock
+          ? ` · Vượt tồn kho hiện tại (còn ${item.stock})`
+          : '';
+      tdItem.append(topLine, createEl('div', 'member-sub-cell', `${item.sub}${stockWarn}`));
+
+      const tdPrice = createEl('td', 'num', formatVnd(item.unitPrice));
+
+      const tdQty = createEl('td', 'num');
+      const ctrl = createEl('div', 'qty-control');
+      const btnDec = createEl('button', 'qty-btn', '-');
+      btnDec.type = 'button';
+      btnDec.setAttribute('aria-label', 'Giảm số lượng');
+      btnDec.addEventListener('click', () => {
+        if (item.qty > 1) item.qty -= 1;
+        else state.cart.splice(idx, 1);
+        renderCart();
+      });
+
+      const valSpan = createEl('span', 'qty-val', String(item.qty));
+
+      const btnInc = createEl('button', 'qty-btn', '+');
+      btnInc.type = 'button';
+      btnInc.setAttribute('aria-label', 'Tăng số lượng');
+      btnInc.addEventListener('click', () => {
+        item.qty += 1;
+        renderCart();
+      });
+      ctrl.append(btnDec, valSpan, btnInc);
+      tdQty.append(ctrl);
+
+      const tdLineTotal = createEl('td', 'num', formatVnd(item.unitPrice * item.qty));
+
+      const tdRemove = document.createElement('td');
+      const btnDel = createEl('button', 'btn-remove-row');
+      btnDel.type = 'button';
+      btnDel.setAttribute('aria-label', `Xóa ${item.name}`);
+      btnDel.innerHTML =
+        '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+      btnDel.addEventListener('click', () => {
+        state.cart.splice(idx, 1);
+        renderCart();
+      });
+      tdRemove.append(btnDel);
+
+      tr.append(tdItem, tdPrice, tdQty, tdLineTotal, tdRemove);
+      return tr;
+    });
+
+    cartTableBody.replaceChildren(...rows);
+  }
+
+  updateCartTotals();
+}
+
+function updateCartTotals() {
+  const subtotal = state.cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
+  const discount = Number(invGiamGiaInput.value || 0);
+  const safeDiscount = Number.isFinite(discount) ? discount : 0;
+  const grandTotal = subtotal - safeDiscount;
+
+  cartSubtotalEl.textContent = formatVnd(subtotal);
+  cartDiscountEl.textContent = formatVnd(safeDiscount);
+  cartGrandTotalEl.textContent = formatVnd(grandTotal);
+}
+
+async function submitInvoice() {
+  const payload = {
+    maHV: comboInvMaHV.getValue(),
+    maNV: comboInvMaNV.getValue(),
+    maCN: comboInvMaCN.getValue(),
+    giamGia: Number(invGiamGiaInput.value || 0),
+    items: state.cart.map((c) =>
+      c.kind === 'package'
+        ? { maGoi: c.code, soLuong: c.qty }
+        : { maSP: c.code, soLuong: c.qty }
+    ),
+  };
+
+  try {
+    const { body } = await fetchJson('/api/invoices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (body.ok) {
+      showInvoiceResult({
+        ok: true,
+        title: `Đã lập hóa đơn ${body.data.MaHD}`,
+        codeText: 'Chờ thanh toán',
+        message: `Hóa đơn gồm ${body.data.SoDong} mục · Tổng thanh toán: ${formatVnd(body.data.TongTien)}. Chọn hóa đơn ở danh sách bên dưới để thanh toán.`,
+      });
+
+      state.cart = [];
+      invGiamGiaInput.value = '0';
+      renderCart();
+
+      await loadInvoices();
+      if (body.data?.MaHD) {
+        selectInvoice(body.data.MaHD);
+      }
+      loadMembers();
+      return;
+    }
+
+    const errCode = body.error?.sqlErrorNumber;
+    showInvoiceResult({
+      ok: false,
+      title: 'Không thể lập hóa đơn',
+      codeText: errCode ? `Mã ${errCode}` : '',
+      message: body.error?.message || 'Vui lòng kiểm tra lại thông tin hóa đơn.',
+    });
+  } catch (err) {
+    showInvoiceResult({
+      ok: false,
+      title: 'Lỗi kết nối',
+      codeText: '',
+      message: err.message,
+    });
+  }
+}
+
+async function loadInvoices() {
+  const params = new URLSearchParams();
+  if (state.invoiceStatusFilter) params.set('trangThai', state.invoiceStatusFilter);
+  if (state.invoiceSearchQuery) params.set('q', state.invoiceSearchQuery);
+
+  try {
+    const { body } = await fetchJson(`/api/invoices?${params.toString()}`);
+    if (!body.ok) return;
+
+    state.invoices = body.data || [];
+    renderInvoicesTable(state.invoices);
+
+    if (state.selectedMaHD && state.invoices.some((i) => i.MaHD === state.selectedMaHD)) {
+      selectInvoice(state.selectedMaHD);
+    }
+  } catch {
+    // Bo qua loi tam thoi
+  }
+}
+
+function renderInvoicesTable(invoices) {
+  invoiceCountBadge.textContent = `${invoices.length} hóa đơn`;
+
+  if (!invoices.length) {
+    const tr = document.createElement('tr');
+    const td = createEl('td', 'table-state', 'Chưa có hóa đơn nào phù hợp. Hãy lập hóa đơn mới ở khung phía trên.');
+    td.colSpan = 7;
+    tr.append(td);
+    invoicesTableBody.replaceChildren(tr);
+    return;
+  }
+
+  const rows = invoices.map((inv) => {
+    const tr = document.createElement('tr');
+    tr.className = `member-row${state.selectedMaHD === inv.MaHD ? ' is-selected' : ''}`;
+    tr.tabIndex = 0;
+    tr.dataset.mahd = inv.MaHD;
+
+    const tdCode = document.createElement('td');
+    tdCode.append(createEl('span', 'code-chip', inv.MaHD));
+
+    const tdMember = document.createElement('td');
+    tdMember.append(
+      createEl('div', 'member-name-cell', inv.HoTenHoiVien || inv.MaHV),
+      createEl('div', 'member-sub-cell', inv.MaHV)
+    );
+
+    const tdBranch = createEl('td', '', inv.TenCN || inv.MaCN);
+    const tdDate = createEl('td', '', formatDateTime(inv.NgayLap));
+    const tdLines = createEl('td', 'num', String(inv.SoDong || 0));
+    const tdTotal = createEl('td', 'num', formatVnd(inv.TongTien));
+
+    const tdStatus = document.createElement('td');
+    tdStatus.append(createEl('span', statusBadgeClass(inv.TrangThai), inv.TrangThai));
+
+    tr.append(tdCode, tdMember, tdBranch, tdDate, tdLines, tdTotal, tdStatus);
+
+    const onSelect = () => selectInvoice(inv.MaHD);
+    tr.addEventListener('click', onSelect);
+    tr.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onSelect();
+      }
+    });
+    return tr;
+  });
+
+  invoicesTableBody.replaceChildren(...rows);
+}
+
+async function selectInvoice(maHD, recentPayContext = null) {
+  state.selectedMaHD = maHD;
+  for (const row of invoicesTableBody.querySelectorAll('.member-row')) {
+    row.classList.toggle('is-selected', row.dataset.mahd === maHD);
+  }
+
+  try {
+    const { body } = await fetchJson(`/api/invoices/${encodeURIComponent(maHD)}`);
+    if (!body.ok) return;
+    state.selectedInvoiceData = body.data;
+    renderInvoiceDetail(body.data, recentPayContext);
+  } catch {
+    // Bo qua loi tam thoi
+  }
+}
+
+function renderActivationSummary({ member, activatedPackages = [], payment = null, stockAfter = [] }) {
+  payActivationSection.classList.remove('hidden');
+
+  if (payment && Number(payment.SoDiem || 0) > 0) {
+    payEarnedBadge.textContent = `+${numFmt.format(Number(payment.SoDiem))} điểm Loyalty`;
+    payEarnedBadge.classList.remove('hidden');
+  } else if (payment) {
+    payEarnedBadge.textContent = 'Đã thanh toán';
+    payEarnedBadge.classList.remove('hidden');
+  } else {
+    payEarnedBadge.classList.add('hidden');
+  }
+
+  payMemberLoyalty.textContent = `${numFmt.format(Number(member?.DiemLoyalty || 0))} điểm`;
+  payMemberSpend.textContent = formatVnd(member?.ChiTieuNam || 0);
+
+  payPkgCount.textContent = String(activatedPackages.length);
+  if (!activatedPackages.length) {
+    payActivatedPackages.replaceChildren(
+      createEl('p', 'empty-note', 'Hóa đơn này chỉ gồm sản phẩm, không có gói dịch vụ.')
+    );
+  } else {
+    payActivatedPackages.replaceChildren(
+      ...activatedPackages.map((p) => {
+        const card = createEl('div', 'mini-card');
+        const top = createEl('div', 'mini-card-top');
+        top.append(
+          createEl('span', '', `${p.TenGoi} (${p.LoaiGoi})`),
+          createEl('span', statusBadgeClass(p.TrangThai), p.TrangThai)
+        );
+        const ptInfo =
+          p.SoBuoiConLai !== null && p.SoBuoiConLai !== undefined
+            ? ` · ${p.SoBuoiConLai} buổi PT`
+            : '';
+        const dateLine = createEl(
+          'div',
+          'pkg-date-highlight',
+          `${formatDate(p.NgayBD)} → ${formatDate(p.NgayHetHan)} (${p.ThoiHan} ngày${ptInfo})`
+        );
+        const sub = createEl('div', 'mini-card-sub', `Giá gói: ${formatVnd(p.GiaBan)}`);
+        card.append(top, dateLine, sub);
+        return card;
+      })
+    );
+  }
+
+  if (stockAfter && stockAfter.length) {
+    payStockWrap.classList.remove('hidden');
+    payStockList.replaceChildren(
+      ...stockAfter.map((st) => {
+        const card = createEl('div', 'mini-card');
+        const top = createEl('div', 'mini-card-top');
+        top.append(
+          createEl('span', '', st.TenSP),
+          createEl('span', 'text-primary', `Đã bán ${st.SoLuongDaTru} · Còn ${st.SoLuongTonHienTai}`)
+        );
+        card.append(top);
+        return card;
+      })
+    );
+  } else {
+    payStockWrap.classList.add('hidden');
+    payStockList.replaceChildren();
+  }
+}
+
+function renderInvoiceDetail({ invoice, items, activatedPackages = [], member = null }, recentPayContext = null) {
+  invoiceDetailEmpty.classList.add('hidden');
+  invoiceDetailContent.classList.remove('hidden');
+  payErrorBox.classList.add('hidden');
+
+  invDetMaHD.textContent = invoice.MaHD;
+  invDetHoiVien.textContent = invoice.HoTenHoiVien || invoice.MaHV;
+  invDetStatus.className = statusBadgeClass(invoice.TrangThai);
+  invDetStatus.textContent = invoice.TrangThai;
+
+  const metaFields = [
+    ['Chi nhánh', invoice.TenCN || invoice.MaCN],
+    ['Nhân viên lập', invoice.HoTenNhanVien || invoice.MaNV],
+    ['Ngày lập', formatDateTime(invoice.NgayLap)],
+    ['Giảm giá', formatVnd(invoice.GiamGia)],
+    ['Tổng tiền', formatVnd(invoice.TongTien)],
+    ['Hình thức TT', invoice.HinhThucTT || 'Chưa thanh toán'],
+  ];
+
+  invDetMeta.replaceChildren(
+    ...metaFields.map(([label, val]) => {
+      const wrap = createEl('div', 'profile-item');
+      wrap.append(createEl('dt', '', label), createEl('dd', '', val));
+      return wrap;
+    })
+  );
+
+  invDetItemCount.textContent = String(items.length);
+  invDetItemsList.replaceChildren(
+    ...items.map((it) => {
+      const card = createEl('div', 'mini-card');
+      const top = createEl('div', 'mini-card-top');
+      top.append(
+        createEl('span', '', it.TenMuc || it.MaGoi || it.MaSP),
+        createEl('span', 'text-primary', formatVnd(it.ThanhTien))
+      );
+      const extra = it.ThoiHan ? ` · ${it.ThoiHan} ngày` : '';
+      const sub = createEl(
+        'div',
+        'mini-card-sub',
+        `${it.LoaiMuc}${extra} · SL ${it.SoLuong} × ${formatVnd(it.DonGia)}`
+      );
+      card.append(top, sub);
+      return card;
+    })
+  );
+
+  if (invoice.TrangThai === 'Chờ thanh toán') {
+    payInvoiceSection.classList.remove('hidden');
+    payActivationSection.classList.add('hidden');
+    payAmountInput.value = String(invoice.TongTien ?? '');
+  } else if (invoice.TrangThai === 'Đã thanh toán') {
+    payInvoiceSection.classList.add('hidden');
+    renderActivationSummary({
+      member: recentPayContext?.member || member,
+      activatedPackages: recentPayContext?.activatedPackages || activatedPackages,
+      payment: recentPayContext?.payment || null,
+      stockAfter: recentPayContext?.stockAfter || [],
+    });
+  } else {
+    payInvoiceSection.classList.add('hidden');
+    payActivationSection.classList.add('hidden');
+  }
+}
+
+payInvoiceForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const maHD = state.selectedMaHD;
+  if (!maHD) return;
+
+  payErrorBox.classList.add('hidden');
+  btnPayInvoice.disabled = true;
+
+  try {
+    const rawAmount = payAmountInput.value.trim();
+    const { body } = await fetchJson(`/api/invoices/${encodeURIComponent(maHD)}/pay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        hinhThucTT: payMethodSelect.value,
+        soTienNhan: rawAmount === '' ? null : Number(rawAmount),
+      }),
+    });
+
+    if (!body.ok) {
+      const errCode = body.error?.sqlErrorNumber;
+      payErrorBox.classList.remove('hidden');
+      payErrorTitle.textContent = 'Thanh toán không thành công';
+      payErrorCode.textContent = errCode ? `Mã ${errCode}` : '';
+      payErrorCode.classList.toggle('hidden', !errCode);
+      payErrorMessage.textContent = body.error?.message || 'Vui lòng kiểm tra lại thông tin thanh toán.';
+      return;
+    }
+
+    const payContext = body.data;
+    await Promise.all([
+      loadInvoices(),
+      loadInvoiceCatalog(comboInvMaCN.getValue()),
+      loadMembers(),
+      loadCheckInMeta(),
+    ]);
+    await selectInvoice(maHD, payContext);
+  } catch (err) {
+    payErrorBox.classList.remove('hidden');
+    payErrorTitle.textContent = 'Lỗi kết nối';
+    payErrorCode.classList.add('hidden');
+    payErrorMessage.textContent = err.message;
+  } finally {
+    btnPayInvoice.disabled = false;
+  }
+});
+
+btnGoCheckInAfterPay.addEventListener('click', () => {
+  const inv = state.selectedInvoiceData?.invoice;
+  if (inv?.MaHV) comboCiMaHV.setValue(inv.MaHV);
+  if (inv?.MaCN) comboCiMaCN.setValue(inv.MaCN);
+  switchTab('checkin');
+});
+
+btnPickPackage.addEventListener('click', () => {
+  state.pickerKind = 'package';
+  btnPickPackage.classList.add('is-active');
+  btnPickProduct.classList.remove('is-active');
+  renderItemPickerOptions();
+});
+
+btnPickProduct.addEventListener('click', () => {
+  state.pickerKind = 'product';
+  btnPickProduct.classList.add('is-active');
+  btnPickPackage.classList.remove('is-active');
+  renderItemPickerOptions();
+});
+
+chkShowStopped.addEventListener('change', () => {
+  state.showStoppedItems = chkShowStopped.checked;
+  renderItemPickerOptions();
+});
+
+invGiamGiaInput.addEventListener('input', updateCartTotals);
+btnAddCartItem.addEventListener('click', addSelectedItemToCart);
+btnSubmitInvoice.addEventListener('click', submitInvoice);
+btnClearCart.addEventListener('click', () => {
+  state.cart = [];
+  invGiamGiaInput.value = '0';
+  invoiceResultBox.classList.add('hidden');
+  renderCart();
+});
+
+btnReloadInvoices.addEventListener('click', () => {
+  loadInvoiceCatalog(comboInvMaCN.getValue());
+  loadInvoices();
+});
+
+for (const chip of invoiceStatusChips.querySelectorAll('.chip')) {
+  chip.addEventListener('click', () => {
+    state.invoiceStatusFilter = chip.dataset.invStatus || '';
+    for (const c of invoiceStatusChips.querySelectorAll('.chip')) {
+      c.classList.toggle('is-active', c === chip);
+    }
+    loadInvoices();
+  });
+}
+
+let invSearchTimer = null;
+invoiceSearchInput.addEventListener('input', () => {
+  clearTimeout(invSearchTimer);
+  invSearchTimer = setTimeout(() => {
+    state.invoiceSearchQuery = invoiceSearchInput.value.trim();
+    loadInvoices();
+  }, 240);
+});
+
 /* ==================== TAB 3: CHECK-IN / CHECK-OUT ==================== */
-function showResult({ ok, title, codeText, message, payload }) {
+function showResult({ ok, title, codeText, message }) {
   resultBox.classList.remove('hidden', 'ok', 'error');
   resultBox.classList.add(ok ? 'ok' : 'error');
   resultTitle.textContent = title;
-  resultCode.textContent = codeText;
+  resultCode.textContent = codeText || '';
+  resultCode.classList.toggle('hidden', !codeText);
   resultMessage.textContent = message;
-  resultJson.textContent = JSON.stringify(payload, null, 2);
 }
 
 async function loadCheckInMeta() {
@@ -533,115 +1534,292 @@ async function loadCheckInMeta() {
     const { body } = await fetchJson('/api/checkin/meta');
     if (!body.ok) return;
 
-    maCNSelect.replaceChildren(
-      ...body.data.branches.map((b) => {
-        const opt = document.createElement('option');
-        opt.value = b.MaCN;
-        opt.textContent = `${b.MaCN} — ${b.TenCN} (${b.TrangThai})`;
-        return opt;
-      })
+    const prevCN = comboCiMaCN.getValue();
+    const prevHV = comboCiMaHV.getValue();
+
+    comboCiMaCN.setOptions(
+      body.data.branches.map((b) => ({
+        value: b.MaCN,
+        label: b.TenCN,
+        triggerLabel: b.TenCN,
+        sub: `${b.MaCN} · ${b.TrangThai}`,
+        badge: b.TrangThai === 'Đang hoạt động' ? 'Hoạt động' : b.TrangThai,
+        badgeClass: b.TrangThai === 'Đang hoạt động' ? 'is-accent' : 'is-muted',
+        searchText: `${b.MaCN} ${b.TenCN}`,
+      })),
+      prevCN || body.data.branches[0]?.MaCN || ''
     );
 
-    memberList.replaceChildren(
-      ...body.data.members.map((m) => {
-        const opt = document.createElement('option');
-        opt.value = m.MaHV;
-        opt.label = `${m.HoTen} | ${m.SoDT} (${m.TrangThai})`;
-        return opt;
-      })
+    comboActiveBranch.setOptions(
+      [
+        {
+          value: '',
+          label: 'Tất cả chi nhánh',
+          triggerLabel: 'Tất cả chi nhánh',
+          sub: 'Hiển thị toàn hệ thống',
+        },
+        ...body.data.branches.map((b) => ({
+          value: b.MaCN,
+          label: b.TenCN,
+          triggerLabel: b.TenCN,
+          sub: `${b.MaCN} · ${b.TrangThai}`,
+          searchText: `${b.MaCN} ${b.TenCN}`,
+        })),
+      ],
+      state.checkInBranchFilter
+    );
+
+    comboCiMaHV.setOptions(
+      body.data.members.map((m) => ({
+        value: m.MaHV,
+        label: m.HoTen,
+        triggerLabel: `${m.HoTen} (${m.SoDT})`,
+        sub: `${m.MaHV} · SĐT: ${m.SoDT}`,
+        badge: m.SoGoiHoatDong > 0 ? `${m.SoGoiHoatDong} gói` : 'Chưa có gói',
+        badgeClass: m.SoGoiHoatDong > 0 ? 'is-accent' : 'is-muted',
+        searchText: `${m.MaHV} ${m.HoTen} ${m.SoDT}`,
+      })),
+      prevHV || body.data.members[0]?.MaHV || ''
     );
   } catch {
-    // Khong chan form neu meta loi
+    // Bo qua loi tam thoi
   }
 }
 
-function handleCheckInApiResponse(actionName, status, body) {
+async function loadActiveCheckIns() {
+  const maCN = state.checkInBranchFilter;
+  const activeBranch = state.catalog.branches.find((b) => b.MaCN === maCN);
+  kpiCheckInBranchLabel.textContent = maCN ? (activeBranch ? activeBranch.TenCN : maCN) : 'Tất cả';
+  const query = maCN ? `?maCN=${encodeURIComponent(maCN)}` : '';
+
+  try {
+    const { body } = await fetchJson(`/api/checkin/active${query}`);
+    if (!body.ok) return;
+
+    const active = body.data.active || [];
+    const recent = body.data.recent || [];
+
+    kpiInGymCount.textContent = String(active.length);
+    kpiRecentCheckInCount.textContent = String(recent.length);
+    recentCheckInBadge.textContent = `${recent.length} lượt`;
+
+    renderActiveCheckInsTable(active);
+    renderRecentCheckInsTable(recent);
+  } catch {
+    // Bo qua loi tam thoi
+  }
+}
+
+function renderActiveCheckInsTable(activeList) {
+  if (!activeList.length) {
+    const tr = document.createElement('tr');
+    const td = createEl('td', 'table-state', 'Hiện chưa có hội viên nào đang tập.');
+    td.colSpan = 4;
+    tr.append(td);
+    activeCheckInsBody.replaceChildren(tr);
+    return;
+  }
+
+  const rows = activeList.map((row) => {
+    const tr = document.createElement('tr');
+
+    const tdMember = document.createElement('td');
+    tdMember.append(
+      createEl('div', 'member-name-cell', row.HoTen),
+      createEl('div', 'member-sub-cell', `${row.MaHV} · ${row.SoDT || ''}`)
+    );
+
+    const tdBranch = document.createElement('td');
+    tdBranch.append(
+      createEl('div', 'member-name-cell', row.TenCN || row.MaCN),
+      createEl('div', 'member-sub-cell', `Cửa ${row.CuaKiemSoat || '—'} · ${row.PhutDaTap ?? 0} phút`)
+    );
+
+    const tdTime = createEl('td', '', formatDateTime(row.TGVao));
+
+    const tdAction = createEl('td', 'num');
+    const btnOut = createEl('button', 'btn btn-outline btn-sm', 'Check-out');
+    btnOut.type = 'button';
+    btnOut.addEventListener('click', () => quickCheckOutRow(row.MaHV, row.MaCN, btnOut));
+    tdAction.append(btnOut);
+
+    tr.append(tdMember, tdBranch, tdTime, tdAction);
+    return tr;
+  });
+
+  activeCheckInsBody.replaceChildren(...rows);
+}
+
+function renderRecentCheckInsTable(recentList) {
+  if (!recentList.length) {
+    const tr = document.createElement('tr');
+    const td = createEl('td', 'table-state', 'Chưa có lượt check-in / check-out nào.');
+    td.colSpan = 7;
+    tr.append(td);
+    recentCheckInsBody.replaceChildren(tr);
+    return;
+  }
+
+  const rows = recentList.map((row) => {
+    const tr = document.createElement('tr');
+    const isIn = !row.TGRa;
+
+    const tdId = document.createElement('td');
+    tdId.append(createEl('span', 'code-chip', `#${row.MaCheckIn}`));
+
+    const tdMember = document.createElement('td');
+    tdMember.append(
+      createEl('div', 'member-name-cell', row.HoTen),
+      createEl('div', 'member-sub-cell', row.MaHV)
+    );
+
+    const tdBranch = createEl('td', '', row.TenCN || row.MaCN);
+    const tdGate = createEl('td', '', row.CuaKiemSoat || '—');
+    const tdIn = createEl('td', '', formatDateTime(row.TGVao));
+    const tdOut = createEl('td', '', row.TGRa ? formatDateTime(row.TGRa) : '—');
+
+    const tdStatus = document.createElement('td');
+    tdStatus.append(
+      createEl('span', isIn ? 'status-badge status-active' : 'status-badge status-paused', isIn ? 'Đang tập' : 'Đã ra')
+    );
+
+    tr.append(tdId, tdMember, tdBranch, tdGate, tdIn, tdOut, tdStatus);
+    return tr;
+  });
+
+  recentCheckInsBody.replaceChildren(...rows);
+}
+
+async function quickCheckOutRow(maHV, maCN, btnEl) {
+  btnEl.disabled = true;
+  try {
+    const { body } = await fetchJson('/api/checkin/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ maHV, maCN }),
+    });
+    handleCheckInApiResponse('Check-out', body);
+    if (body.ok) {
+      await Promise.all([loadActiveCheckIns(), loadMembers()]);
+    }
+  } catch (err) {
+    showResult({
+      ok: false,
+      title: 'Lỗi kết nối',
+      codeText: '',
+      message: err.message,
+    });
+  } finally {
+    btnEl.disabled = false;
+  }
+}
+
+function handleCheckInApiResponse(actionName, body) {
   if (body.ok) {
+    const hasRightFlag = body.data && typeof body.data.HasRight === 'boolean';
+    if (hasRightFlag && !body.data.HasRight) {
+      showResult({
+        ok: false,
+        title: 'Chưa đủ điều kiện vào phòng tập',
+        codeText: 'Từ chối',
+        message: `Lý do: ${body.data.LyDo}`,
+      });
+      return;
+    }
+
     showResult({
       ok: true,
-      title: `${actionName} — Thành công`,
-      codeText: `HTTP ${status}`,
+      title: `${actionName} thành công`,
+      codeText: 'Hợp lệ',
       message: body.data?.LyDo
-        ? `HasRight = ${body.data.HasRight} | Lý do: ${body.data.LyDo}`
-        : 'Stored Procedure thực thi thành công.',
-      payload: body,
+        ? `Hội viên có quyền vào tập tại chi nhánh này.`
+        : body.data?.TGRa
+          ? `Đã ghi nhận check-out cho ${body.data.MaHV} lúc ${formatDateTime(body.data.TGRa)}.`
+          : `Đã ghi nhận check-in cho ${body.data?.MaHV} lúc ${formatDateTime(body.data?.TGVao)}.`,
     });
     return;
   }
 
-  const sqlCode = body.error?.sqlErrorNumber;
+  const errCode = body.error?.sqlErrorNumber;
   showResult({
     ok: false,
-    title: `${actionName} — Bị từ chối`,
-    codeText: sqlCode ? `SQL Error ${sqlCode} (HTTP ${status})` : `HTTP ${status}`,
-    message: body.error?.message || 'Có lỗi xảy ra.',
-    payload: body,
+    title: `${actionName} bị từ chối`,
+    codeText: errCode ? `Mã ${errCode}` : '',
+    message: `Lý do: ${body.error?.message || 'Có lỗi xảy ra.'}`,
   });
 }
 
 checkinForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    const { status, body } = await fetchJson('/api/checkin', {
+    const { body } = await fetchJson('/api/checkin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        maHV: maHVInput.value.trim(),
-        maCN: maCNSelect.value.trim(),
+        maHV: comboCiMaHV.getValue(),
+        maCN: comboCiMaCN.getValue(),
         cuaKiemSoat: cuaInput.value.trim() || null,
       }),
     });
-    handleCheckInApiResponse('sp_CheckIn', status, body);
+    handleCheckInApiResponse('Check-in', body);
+    if (body.ok) {
+      await Promise.all([loadActiveCheckIns(), loadMembers()]);
+    }
   } catch (err) {
     showResult({
       ok: false,
-      title: 'sp_CheckIn — Lỗi mạng',
-      codeText: 'NETWORK',
+      title: 'Lỗi kết nối',
+      codeText: '',
       message: err.message,
-      payload: { error: err.message },
     });
   }
 });
 
 btnCheckRight.addEventListener('click', async () => {
   const params = new URLSearchParams({
-    maHV: maHVInput.value.trim(),
-    maCN: maCNSelect.value.trim(),
+    maHV: comboCiMaHV.getValue(),
+    maCN: comboCiMaCN.getValue(),
   });
   try {
-    const { status, body } = await fetchJson(`/api/checkin/right?${params}`);
-    handleCheckInApiResponse('fn_KiemTraQuyenCheckIn', status, body);
+    const { body } = await fetchJson(`/api/checkin/right?${params}`);
+    handleCheckInApiResponse('Kiểm tra quyền tập', body);
   } catch (err) {
     showResult({
       ok: false,
-      title: 'fn_KiemTraQuyenCheckIn — Lỗi mạng',
-      codeText: 'NETWORK',
+      title: 'Lỗi kết nối',
+      codeText: '',
       message: err.message,
-      payload: { error: err.message },
     });
   }
 });
 
 btnCheckOut.addEventListener('click', async () => {
   try {
-    const { status, body } = await fetchJson('/api/checkin/checkout', {
+    const { body } = await fetchJson('/api/checkin/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        maHV: maHVInput.value.trim(),
-        maCN: maCNSelect.value.trim() || null,
+        maHV: comboCiMaHV.getValue(),
+        maCN: comboCiMaCN.getValue() || null,
       }),
     });
-    handleCheckInApiResponse('sp_CheckOut', status, body);
+    handleCheckInApiResponse('Check-out', body);
+    if (body.ok) {
+      await Promise.all([loadActiveCheckIns(), loadMembers()]);
+    }
   } catch (err) {
     showResult({
       ok: false,
-      title: 'sp_CheckOut — Lỗi mạng',
-      codeText: 'NETWORK',
+      title: 'Lỗi kết nối',
+      codeText: '',
       message: err.message,
-      payload: { error: err.message },
     });
   }
+});
+
+btnReloadCheckIn.addEventListener('click', () => {
+  loadCheckInMeta();
+  loadActiveCheckIns();
 });
 
 btnRefreshHealth.addEventListener('click', loadHealth);
@@ -654,4 +1832,7 @@ if (tabPanels[initialHash]) {
 
 loadHealth();
 loadMembers();
+loadInvoiceCatalog();
+loadInvoices();
 loadCheckInMeta();
+loadActiveCheckIns();
