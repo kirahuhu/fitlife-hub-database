@@ -111,6 +111,6 @@ powershell -ExecutionPolicy Bypass -File tests/Performance/Auto/Run_LoadTest.ps1
 
 ## 9. Còn lại sau đợt 2
 
-- Benchmark + execution plan có/không index & partition (Task 8, hạn 24/12).
+- ~~Benchmark + execution plan có/không index & partition (Task 8, hạn 24/12).~~ Đã xong 18/12/2026, xem `reports/Physical_Design/Physical_Design_Benchmark_Report.md` (có 2 đề xuất sửa thiết kế: `IX_CHECKIN_ChuaRa` thiếu `TGRa`, `PK_CHECKIN` không aligned).
 - RB06, RB10, RB16, RB29/RB30/RB38 như mục 5 (Task 9 của Quyền). Báo cáo hiệu suất PT trong `Scenario_10` đang rỗng vì chưa có buổi "Đã hoàn thành" (cần `sp_XacNhanHoanTap`, RB30).
 - Thời lượng buổi PT 60 phút vẫn là giả định (trigger + SP), cần nhóm xác nhận.
