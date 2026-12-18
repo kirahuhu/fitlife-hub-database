@@ -1,14 +1,14 @@
 -- =====================================================================
 -- File: 05_sp_ThanhToanHoaDon.sql
 -- Mục tiêu: Xác nhận thanh toán hóa đơn Chờ thanh toán, trừ kho đúng một lần,
---          kích hoạt gói dịch vụ (tạo DANGKYGOI), cập nhật Loyalty/chi tiêu.
+--          kích hoạt gói dịch vụ (tạo DANGKYGOI), cập nhật Loyalty/chi tiêu/hạng TV.
 -- Database: FitLifeHub (SQL Server 2022)
 -- Phạm vi: Chỉ thanh toán/lưu trữ chính. Không tự đổi trạng thái khi đã hủy.
---          HangTV không cập nhật trong SP vì tài liệu chưa có ngưỡng chính thức;
---          xem Decision_Log. Điểm: 1 điểm / 100.000 VNĐ, làm tròn xuống.
+--          HangTV cập nhật theo bảng cấu hình HangTV_Threshold (cấu hình ngưỡng Silver/Gold/Platinum).
 -- Trạng thái: ĐÃ DEPLOY (xem reports/Final_Report/Bugfix_Report.md).
 -- Sửa 2026-12-17: NgayHetHan = NgayBD + ThoiHan NGÀY (trước đây cộng nhầm THÁNG);
 --                 bổ sung RB24 (nối tiếp gói cùng loại còn hạn).
+-- Sửa 2026-12-18: Cập nhật HangTV theo ngưỡng cấu hình (fn_GetHangTVByChiTieu).
 -- =====================================================================
 -- Input:
 --   @MaHD CHAR(10), @HinhThucTT NVARCHAR(20), @SoTienNhan DECIMAL(15,0) = NULL
@@ -201,12 +201,15 @@ BEGIN
         IF @@ROWCOUNT = 0
             THROW 52007, N'Cập nhật hóa đơn thất bại (trạng thái đã thay đổi).', 1;
 
-        -- Loyalty: 1 điểm / 100.000 VNĐ (làm tròn xuống); không đổi HangTV.
+        -- Loyalty: 1 điểm / 100.000 VNĐ (làm tròn xuống); cập nhật HangTV theo cấu hình.
         SET @SoDiem = CAST(@TongTien / 100000 AS INT);
-        UPDATE dbo.HOIVIEN
-        SET DiemLoyalty = DiemLoyalty + @SoDiem,
-            ChiTieuNam = ChiTieuNam + @TongTien
-        WHERE MaHV = @MaHV;
+        UPDATE hv
+        SET hv.DiemLoyalty = hv.DiemLoyalty + @SoDiem,
+            hv.ChiTieuNam = hv.ChiTieuNam + @TongTien,
+            hv.HangTV = ISNULL(ht.HangTV, hv.HangTV)
+        FROM dbo.HOIVIEN hv
+        OUTER APPLY dbo.fn_GetHangTVByChiTieu(hv.ChiTieuNam + @TongTien) ht
+        WHERE hv.MaHV = @MaHV;
 
         IF @OwnsTransaction = 1
         BEGIN

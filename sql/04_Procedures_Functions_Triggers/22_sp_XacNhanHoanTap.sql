@@ -84,7 +84,7 @@ BEGIN
         JOIN dbo.GOIDICHVU g ON g.MaGoi = dk.MaGoi
         WHERE lh.MaLH = @MaLH
           AND g.LoaiGoi = N'PT 1-1'
-          AND dk.SoBuoiConLai > 0; -- Guard không âm
+          AND ISNULL(dk.SoBuoiConLai, 0) > 0; -- Guard không âm, handle NULL
 
         -- Lấy SoBuoiConLai mới để trả về
         SELECT @SoBuoiConLaiMoi = SoBuoiConLai

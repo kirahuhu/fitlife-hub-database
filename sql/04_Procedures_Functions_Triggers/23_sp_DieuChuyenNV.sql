@@ -78,6 +78,7 @@ BEGIN
             THROW 64005, N'Chi nhánh mới trùng chi nhánh hiện tại.', 1;
 
         -- RB38: Kiểm tra trùng lịch 'Chính' của cùng NV
+        -- Loại trừ công tác 'Chính' hiện tại đang được kết thúc (MaCN = @MaCN_Cu, NgayKT IS NULL)
         IF @LoaiPhanCong = N'Chính' AND EXISTS (
             SELECT 1
             FROM dbo.CONGTAC
@@ -85,6 +86,7 @@ BEGIN
               AND LoaiPhanCong = N'Chính'
               AND NgayKT IS NULL  -- đang công tác
               AND NgayBD <= @NgayBD
+              AND NOT (MaCN = @MaCN_Cu AND NgayKT IS NULL)  -- Loại trừ công tác cũ đang được kết thúc
         )
             THROW 64006, N'Nhân viên đã có phân công ''Chính'' đang hiệu lực tại thời điểm này.', 1;
 
@@ -124,21 +126,31 @@ BEGIN
                @NgayKT_Cu AS NgayKT_Cu, @NgayBD AS NgayBD_Moi, @LoaiPhanCong AS LoaiPhanCong;
     END TRY
     BEGIN CATCH
-        DECLARE @ErrorNumber INT = ERROR_NUMBER(),
-                @ErrorMessage NVARCHAR(2048) = ERROR_MESSAGE(),
-                @XactState INT = XACT_STATE(),
-                @RollbackOk BIT = 0;
+        SET @ErrorNumber = ERROR_NUMBER();
+        SET @ErrorMessage = ERROR_MESSAGE();
+        SET @XactState = XACT_STATE();
+        SET @RollbackOk = 0;
 
         IF @XactState = -1
         BEGIN
-            -- ... standard XACT_STATE handling ...
-            SET @ErrorMessage = LEFT(@ErrorMessage + N' (Transaction doomed)', 2048);
+            IF @OwnsTransaction = 1
+            BEGIN TRY ROLLBACK TRANSACTION; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
+            IF @OwnsTransaction = 1 AND @RollbackOk = 1
+            BEGIN THROW @ErrorNumber, @ErrorMessage, 1; RETURN; END
+            SET @ErrorMessage = @ErrorMessage + CASE WHEN @OwnsTransaction = 1 THEN N' (Rollback failed)' ELSE N' (Transaction doomed; caller must ROLLBACK)' END;
+            SET @ErrorMessage = LEFT(@ErrorMessage, 2048);
             THROW 64010, @ErrorMessage, 1; RETURN;
         END
         ELSE IF @XactState = 1
         BEGIN
-            IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
-            THROW;
+            IF @OwnsTransaction = 1
+            BEGIN TRY ROLLBACK TRANSACTION; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
+            ELSE IF @SavepointCreated = 1
+            BEGIN TRY ROLLBACK TRANSACTION sp_DieuChuyenNV_Savepoint; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
+            IF @RollbackOk = 1
+            BEGIN THROW @ErrorNumber, @ErrorMessage, 1; RETURN; END
+            SET @ErrorMessage = LEFT(@ErrorMessage + N' (Rollback failed)', 2048);
+            THROW 64010, @ErrorMessage, 1; RETURN;
         END
         ELSE IF @XactState = 0
         BEGIN THROW; END
