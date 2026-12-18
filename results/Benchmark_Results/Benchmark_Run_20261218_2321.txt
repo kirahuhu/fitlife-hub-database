@@ -1,0 +1,519 @@
+=== FitLifeHub Benchmark - 2026-12-18 23:21:10 ===
+Server=localhost  Database=FitLifeHub_Benchmark  Repeat=5
+--- sqlcmd 01_Create_BenchDB.sql
+Changed database context to 'master'.
+Đã xóa FitLifeHub_Benchmark cũ.
+Processed 1200 pages for database 'FitLifeHub', file 'FitLifeHub' on file 1.
+Processed 2 pages for database 'FitLifeHub', file 'FitLifeHub_log' on file 1.
+BACKUP DATABASE successfully processed 1202 pages in 0.021 seconds (446.986 MB/sec).
+Processed 1200 pages for database 'FitLifeHub_Benchmark', file 'FitLifeHub' on file 1.
+Processed 2 pages for database 'FitLifeHub_Benchmark', file 'FitLifeHub_log' on file 1.
+RESTORE DATABASE successfully processed 1202 pages in 0.011 seconds (853.338 MB/sec).
+Đã tạo FitLifeHub_Benchmark (clone schema + seed của FitLifeHub).
+--- sqlcmd 02_Generate_BenchData.sql
+Changed database context to 'FitLifeHub_Benchmark'.
+ Dọn dữ liệu giao dịch cũ...
+ Tạo bảng số phụ trợ...
+ Sinh HOIVIEN...
+  HOIVIEN = 100000
+ Sinh HOADON...
+  HOADON = 120000
+ Sinh CHITIETBANHANG...
+  CHITIETBANHANG = 240000
+ Sinh DANGKYGOI...
+  DANGKYGOI = 80000
+ Sinh LICHHENPT...
+  LICHHENPT = 78546
+ Sinh CHECKIN (1.000.000 dòng)...
+  CHECKIN = 1000000
+ Tạo CHECKIN_KhongPartition...
+Cập nhật thống kê (FULLSCAN)...
+Hoàn tất sinh dữ liệu benchmark trong 41 giây.
+--- sqlcmd 03_Validate_BenchData.sql
+Changed database context to 'FitLifeHub_Benchmark'.
+=== (1) Số dòng ===
+Bang|SoDong|GhiChu
+----|------|------
+LICHHENPT|78546|OK >= 70k
+HOIVIEN|100000|OK >= 70k
+HOADON|120000|OK >= 70k
+CHITIETBANHANG|240000|OK >= 70k
+DANGKYGOI|80000|OK >= 70k
+CHECKIN_KhongPartition|1000000|OK >= 70k
+CHECKIN|1000000|OK >= 70k
+=== (2) Phân bố CHECKIN theo partition (PF_CheckIn_ByMonth) ===
+partition_number|TuNgay|DenTruoc|SoDong
+----------------|------|--------|------
+1|NULL|2026-01-01|0
+2|2026-01-01|2026-02-01|88320
+3|2026-02-01|2026-03-01|79772
+4|2026-03-01|2026-04-01|88319
+5|2026-04-01|2026-05-01|85470
+6|2026-05-01|2026-06-01|88319
+7|2026-06-01|2026-07-01|85470
+8|2026-07-01|2026-08-01|88319
+9|2026-08-01|2026-09-01|88319
+10|2026-09-01|2026-10-01|85470
+11|2026-10-01|2026-11-01|88319
+12|2026-11-01|2026-12-01|85470
+13|2026-12-01|2027-01-01|48433
+14|2027-01-01|NULL|0
+=== (3) Constraint: không có FK/CHECK bị NOT TRUSTED hoặc disabled ===
+Loai|name|is_disabled|is_not_trusted
+----|----|-----------|--------------
+(rỗng = OK)
+=== (3b) DBCC CHECKCONSTRAINTS (rỗng = không vi phạm) ===
+=== (3c) Trigger đã bật lại ===
+Bang|name|is_disabled
+----|----|-----------
+LICHHENPT|trg_LICHHENPT_KhongTrungLich|0
+=== (4) Trùng lịch PT (RB27, buổi 60 phút) - phải = 0 ===
+SoCapTrung
+----------
+0
+=== (4b) Phân bố trạng thái ===
+Bang|TrangThai|SoDong
+----|---------|------
+CHECKIN (TGRa NULL)|Chưa check-out|277
+DANGKYGOI|Chưa kích hoạt|8000
+DANGKYGOI|Đang hoạt động|24268
+DANGKYGOI|Hết hạn|47732
+HOADON|Chờ thanh toán|6000
+HOADON|Đã hủy|6000
+HOADON|Đã thanh toán|108000
+LICHHENPT|Đã đặt|44850
+LICHHENPT|Đã hoàn thành|30957
+LICHHENPT|Hủy|2739
+=== (5) Dung lượng (MB) ===
+Bang|SoDong|MB_TongIndex
+----|------|------------
+CHECKIN_KhongPartition|1000000|187.2
+CHECKIN|1000000|212.0
+CHITIETBANHANG|240000|54.0
+HOADON|120000|54.9
+HOIVIEN|100000|30.8
+DANGKYGOI|80000|19.8
+LICHHENPT|78546|20.3
+SQL Server: Microsoft SQL Server 2025 (RTM) - 17.0.1000.7 (X64)
+CPU logic: 16 | RAM: 56981 MB | MAXDOP: 8
+
+################ 04_Benchmark_Index.sql ################
+
+=== [BM-01][CO_INDEX] Tra cứu HV theo SĐT
+  Lạnh : elapsed 1 ms, CPU 0 ms, logical 6, physical 5, read-ahead 0, client 12.82 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.46 ms, logical 6, scan count 0, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'HOIVIEN'. Scan count 0, logical reads 6, physical reads 0
+  Plan : Index Seek HOIVIEN.UK_HOIVIEN_SoDT; Clustered Index Seek HOIVIEN.PK_HOIVIEN
+  Số dòng đã đọc (ActualRowsRead): 2 -> BM-01_CO_INDEX.sqlplan
+  [SETUP] ALTER INDEX UK_HOIVIEN_SoDT ON dbo.HOIVIEN DISABLE;
+  [SETUP] xong trong 8 ms
+
+=== [BM-01][KHONG_INDEX] Tra cứu HV theo SĐT
+  Lạnh : elapsed 13 ms, CPU 16 ms, logical 2333, physical 2, read-ahead 2335, client 20.5 ms
+  Ấm x5: elapsed trung vị 6 ms (min 6, max 8), CPU trung vị 15 ms, client trung vị 6.98 ms, logical 2333, scan count 1, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'HOIVIEN'. Scan count 1, logical reads 2333, physical reads 0
+  Plan : Clustered Index Scan HOIVIEN.PK_HOIVIEN
+  Số dòng đã đọc (ActualRowsRead): 100000 -> BM-01_KHONG_INDEX.sqlplan
+  [SETUP] ALTER INDEX UK_HOIVIEN_SoDT ON dbo.HOIVIEN REBUILD;
+  [SETUP] xong trong 36 ms
+
+=== [BM-02][CO_INDEX] fn_KiemTraQuyenCheckIn (RB32)
+  Lạnh : elapsed 1 ms, CPU 0 ms, logical 7, physical 5, read-ahead 0, client 17.83 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.43 ms, logical 7, scan count 1, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHINHANH_TIENICH'. Scan count 0, logical reads 2, physical reads 0
+    Table 'GOIDICHVU'. Scan count 0, logical reads 2, physical reads 0
+    Table 'DANGKYGOI'. Scan count 1, logical reads 3, physical reads 0
+  Plan : Index Seek DANGKYGOI.IX_DANGKYGOI_HV; Clustered Index Seek GOIDICHVU.PK_GOIDICHVU; Clustered Index Seek CHINHANH_TIENICH.PK_CHINHANH_TIENICH
+  Số dòng đã đọc (ActualRowsRead): 3 -> BM-02_CO_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_DANGKYGOI_HV ON dbo.DANGKYGOI DISABLE;
+  [SETUP] ALTER INDEX IX_DANGKYGOI_Goi ON dbo.DANGKYGOI DISABLE;
+  [SETUP] ALTER INDEX IX_DANGKYGOI_TrangThai ON dbo.DANGKYGOI DISABLE;
+  [SETUP] xong trong 8 ms
+
+=== [BM-02][KHONG_INDEX] fn_KiemTraQuyenCheckIn (RB32)
+  Lạnh : elapsed 11 ms, CPU 15 ms, logical 931, physical 4, read-ahead 928, client 33.39 ms
+  Ấm x5: elapsed trung vị 4 ms (min 4, max 5), CPU trung vị 0 ms, client trung vị 5.26 ms, logical 931, scan count 1, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHINHANH_TIENICH'. Scan count 0, logical reads 2, physical reads 0
+    Table 'GOIDICHVU'. Scan count 0, logical reads 2, physical reads 0
+    Table 'DANGKYGOI'. Scan count 1, logical reads 927, physical reads 0
+  Plan : Clustered Index Scan DANGKYGOI.PK_DANGKYGOI; Clustered Index Seek GOIDICHVU.PK_GOIDICHVU; Clustered Index Seek CHINHANH_TIENICH.PK_CHINHANH_TIENICH
+  Số dòng đã đọc (ActualRowsRead): 80002 -> BM-02_KHONG_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_DANGKYGOI_HV ON dbo.DANGKYGOI REBUILD;
+  [SETUP] ALTER INDEX IX_DANGKYGOI_Goi ON dbo.DANGKYGOI REBUILD;
+  [SETUP] ALTER INDEX IX_DANGKYGOI_TrangThai ON dbo.DANGKYGOI REBUILD;
+  [SETUP] xong trong 114 ms
+
+=== [BM-03][CO_INDEX] Lịch sử check-in 1 HV
+  Lạnh : elapsed 4 ms, CPU 0 ms, logical 35, physical 35, read-ahead 0, client 8.49 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.53 ms, logical 35, scan count 14, rows 10
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHECKIN'. Scan count 14, logical reads 35, physical reads 0
+  Plan : Index Seek CHECKIN.IX_CHECKIN_HV
+  Partition đã đọc: CHECKIN=14 [1-14]
+  Số dòng đã đọc (ActualRowsRead): 10 -> BM-03_CO_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_CHECKIN_HV ON dbo.CHECKIN DISABLE;
+  [SETUP] ALTER INDEX IX_CHECKIN_UQ_MaHV_TGVao ON dbo.CHECKIN DISABLE;
+  [SETUP] xong trong 13 ms
+
+=== [BM-03][KHONG_INDEX] Lịch sử check-in 1 HV
+  Lạnh : elapsed 23 ms, CPU 128 ms, logical 6273, physical 23, read-ahead 6285, client 28.48 ms
+  Ấm x5: elapsed trung vị 12 ms (min 12, max 13), CPU trung vị 124 ms, client trung vị 13.01 ms, logical 6273, scan count 14, rows 10
+  Wait lớn nhất (tổng 5 lần ấm): CXCONSUMER 60 ms
+    Table 'CHECKIN'. Scan count 14, logical reads 6273, physical reads 0
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+  Plan : Index Scan CHECKIN.IX_CHECKIN_CNVao
+  Partition đã đọc: CHECKIN=14 [1-14]
+  Số dòng đã đọc (ActualRowsRead): (plan song song) -> BM-03_KHONG_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_CHECKIN_HV ON dbo.CHECKIN REBUILD;
+  [SETUP] ALTER INDEX IX_CHECKIN_UQ_MaHV_TGVao ON dbo.CHECKIN REBUILD;
+  [SETUP] xong trong 394 ms
+
+=== [BM-04][CO_INDEX] HV chưa check-out tại CN001 (filtered index)
+  Lạnh : elapsed 12 ms, CPU 126 ms, logical 6273, physical 9, read-ahead 1929, client 116.33 ms
+  Ấm x5: elapsed trung vị 10 ms (min 10, max 11), CPU trung vị 46 ms, client trung vị 11.02 ms, logical 6273, scan count 14, rows 22
+  Wait lớn nhất (tổng 5 lần ấm): CXCONSUMER 49 ms
+    Table 'CHECKIN'. Scan count 14, logical reads 6273, physical reads 0
+  Plan : Index Scan CHECKIN.IX_CHECKIN_CNVao
+  Partition đã đọc: CHECKIN=14 [1-14]
+  Số dòng đã đọc (ActualRowsRead): (plan song song) -> BM-04_CO_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN DISABLE;
+  [SETUP] xong trong 7 ms
+
+=== [BM-04][KHONG_INDEX] HV chưa check-out tại CN001 (filtered index)
+  Lạnh : elapsed 30 ms, CPU 16 ms, logical 560, physical 26, read-ahead 3920, client 34.4 ms
+  Ấm x5: elapsed trung vị 3 ms (min 3, max 4), CPU trung vị 0 ms, client trung vị 4.26 ms, logical 560, scan count 14, rows 22
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHECKIN'. Scan count 14, logical reads 560, physical reads 0
+  Plan : Index Seek CHECKIN.IX_CHECKIN_CNVao
+  Partition đã đọc: CHECKIN=14 [1-14]
+  Số dòng đã đọc (ActualRowsRead): 83340 -> BM-04_KHONG_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN REBUILD;
+  [SETUP] xong trong 70 ms
+
+=== [BM-05][CO_INDEX] Lượt check-in/ngày CN001 tháng 11
+  Lạnh : elapsed 3 ms, CPU 15 ms, logical 48, physical 2, read-ahead 336, client 10.84 ms
+  Ấm x5: elapsed trung vị 1 ms (min 1, max 2), CPU trung vị 0 ms, client trung vị 1.9 ms, logical 48, scan count 1, rows 30
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'Workfile'. Scan count 0, logical reads 0, physical reads 0
+    Table 'CHECKIN'. Scan count 1, logical reads 48, physical reads 0
+  Plan : Index Seek CHECKIN.IX_CHECKIN_CNVao
+  Partition đã đọc: CHECKIN=1 [12-12]
+  Số dòng đã đọc (ActualRowsRead): 7126 -> BM-05_CO_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_CHECKIN_CNVao ON dbo.CHECKIN DISABLE;
+  [SETUP] ALTER INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN DISABLE;
+  [SETUP] xong trong 13 ms
+
+=== [BM-05][KHONG_INDEX] Lượt check-in/ngày CN001 tháng 11
+  Lạnh : elapsed 9 ms, CPU 16 ms, logical 397, physical 1, read-ahead 400, client 16.16 ms
+  Ấm x5: elapsed trung vị 7 ms (min 6, max 7), CPU trung vị 0 ms, client trung vị 7.65 ms, logical 397, scan count 1, rows 30
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'Workfile'. Scan count 0, logical reads 0, physical reads 0
+    Table 'CHECKIN'. Scan count 1, logical reads 397, physical reads 0
+  Plan : Index Scan CHECKIN.IX_CHECKIN_HV
+  Partition đã đọc: CHECKIN=1 [12-12]
+  Số dòng đã đọc (ActualRowsRead): 85470 -> BM-05_KHONG_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_CHECKIN_CNVao ON dbo.CHECKIN REBUILD;
+  [SETUP] ALTER INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN REBUILD;
+  [SETUP] xong trong 467 ms
+
+=== [BM-06][CO_INDEX] Doanh thu theo CN tháng 11
+  Lạnh : elapsed 7 ms, CPU 16 ms, logical 127, physical 2, read-ahead 667, client 11.91 ms
+  Ấm x5: elapsed trung vị 3 ms (min 3, max 5), CPU trung vị 0 ms, client trung vị 3.71 ms, logical 127, scan count 1, rows 12
+  Wait lớn nhất (tổng 5 lần ấm): RESERVED_MEMORY_ALLOCATION_EXT 1 ms
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'Workfile'. Scan count 0, logical reads 0, physical reads 0
+    Table 'HOADON'. Scan count 1, logical reads 127, physical reads 0
+  Plan : Index Seek HOADON.IX_HOADON_NgayLap
+  Số dòng đã đọc (ActualRowsRead): 10236 -> BM-06_CO_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_HOADON_NgayLap ON dbo.HOADON DISABLE;
+  [SETUP] ALTER INDEX IX_HOADON_TrangThai ON dbo.HOADON DISABLE;
+  [SETUP] xong trong 6 ms
+
+=== [BM-06][KHONG_INDEX] Doanh thu theo CN tháng 11
+  Lạnh : elapsed 24 ms, CPU 15 ms, logical 3043, physical 3, read-ahead 3020, client 31.13 ms
+  Ấm x5: elapsed trung vị 10 ms (min 10, max 11), CPU trung vị 16 ms, client trung vị 11.24 ms, logical 3043, scan count 1, rows 12
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'Workfile'. Scan count 0, logical reads 0, physical reads 0
+    Table 'HOADON'. Scan count 1, logical reads 3043, physical reads 0
+  Plan : Clustered Index Scan HOADON.PK_HOADON
+  Số dòng đã đọc (ActualRowsRead): 120000 -> BM-06_KHONG_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_HOADON_NgayLap ON dbo.HOADON REBUILD;
+  [SETUP] ALTER INDEX IX_HOADON_TrangThai ON dbo.HOADON REBUILD;
+  [SETUP] xong trong 123 ms
+
+=== [BM-07][CO_INDEX] Lịch sử hóa đơn 1 HV
+  Lạnh : elapsed 0 ms, CPU 0 ms, logical 3, physical 3, read-ahead 0, client 5.01 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.57 ms, logical 3, scan count 1, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'HOADON'. Scan count 1, logical reads 3, physical reads 0
+  Plan : Index Seek HOADON.IX_HOADON_HV
+  Số dòng đã đọc (ActualRowsRead): 1 -> BM-07_CO_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_HOADON_HV ON dbo.HOADON DISABLE;
+  [SETUP] xong trong 7 ms
+
+=== [BM-07][KHONG_INDEX] Lịch sử hóa đơn 1 HV
+  Lạnh : elapsed 21 ms, CPU 16 ms, logical 3043, physical 3, read-ahead 3020, client 26.12 ms
+  Ấm x5: elapsed trung vị 7 ms (min 7, max 8), CPU trung vị 0 ms, client trung vị 8.16 ms, logical 3043, scan count 1, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'HOADON'. Scan count 1, logical reads 3043, physical reads 0
+  Plan : Clustered Index Scan HOADON.PK_HOADON
+  Số dòng đã đọc (ActualRowsRead): 120000 -> BM-07_KHONG_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_HOADON_HV ON dbo.HOADON REBUILD;
+  [SETUP] xong trong 49 ms
+
+=== [BM-08][CO_INDEX] Chi tiết hóa đơn 1 HV (join)
+  Lạnh : elapsed 1 ms, CPU 0 ms, logical 6, physical 6, read-ahead 0, client 6.88 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.4 ms, logical 6, scan count 2, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHITIETBANHANG'. Scan count 1, logical reads 3, physical reads 0
+    Table 'HOADON'. Scan count 1, logical reads 3, physical reads 0
+  Plan : Index Seek HOADON.IX_HOADON_HV; Index Seek CHITIETBANHANG.IX_CTBH_HD
+  Số dòng đã đọc (ActualRowsRead): 2 -> BM-08_CO_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_CTBH_HD ON dbo.CHITIETBANHANG DISABLE;
+  [SETUP] xong trong 6 ms
+
+=== [BM-08][KHONG_INDEX] Chi tiết hóa đơn 1 HV (join)
+  Lạnh : elapsed 32 ms, CPU 31 ms, logical 1805, physical 5, read-ahead 1785, client 39.49 ms
+  Ấm x5: elapsed trung vị 25 ms (min 24, max 26), CPU trung vị 31 ms, client trung vị 25.78 ms, logical 1805, scan count 2, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): SOS_SCHEDULER_YIELD 1 ms
+    Table 'CHITIETBANHANG'. Scan count 1, logical reads 1802, physical reads 0
+    Table 'HOADON'. Scan count 1, logical reads 3, physical reads 0
+  Plan : Index Seek HOADON.IX_HOADON_HV; Clustered Index Scan CHITIETBANHANG.PK_CHITIETBANHANG
+  Số dòng đã đọc (ActualRowsRead): 240001 -> BM-08_KHONG_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_CTBH_HD ON dbo.CHITIETBANHANG REBUILD;
+  [SETUP] xong trong 73 ms
+
+=== [BM-09][CO_INDEX] Lịch PT NV0001 tuần 14-20/12
+  Lạnh : elapsed 0 ms, CPU 0 ms, logical 4, physical 3, read-ahead 0, client 5.7 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.49 ms, logical 4, scan count 1, rows 84
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'LICHHENPT'. Scan count 1, logical reads 4, physical reads 0
+  Plan : Index Seek LICHHENPT.IX_LICHHENPT_PT
+  Số dòng đã đọc (ActualRowsRead): 84 -> BM-09_CO_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_LICHHENPT_PT ON dbo.LICHHENPT DISABLE;
+  [SETUP] xong trong 7 ms
+
+=== [BM-09][KHONG_INDEX] Lịch PT NV0001 tuần 14-20/12
+  Lạnh : elapsed 5 ms, CPU 0 ms, logical 593, physical 2, read-ahead 594, client 12.15 ms
+  Ấm x5: elapsed trung vị 3 ms (min 3, max 5), CPU trung vị 0 ms, client trung vị 4.15 ms, logical 593, scan count 1, rows 84
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'LICHHENPT'. Scan count 1, logical reads 593, physical reads 0
+  Plan : Index Scan LICHHENPT.IX_LICHHENPT_CN
+  Số dòng đã đọc (ActualRowsRead): 78546 -> BM-09_KHONG_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_LICHHENPT_PT ON dbo.LICHHENPT REBUILD;
+  [SETUP] xong trong 35 ms
+
+=== [BM-10][CO_INDEX] Top 10 sản phẩm tháng 11 (join 3 bảng)
+  Lạnh : elapsed 86 ms, CPU 78 ms, logical 1182, physical 7, read-ahead 1046, client 105.5 ms
+  Ấm x5: elapsed trung vị 78 ms (min 76, max 80), CPU trung vị 78 ms, client trung vị 78.91 ms, logical 1182, scan count 27, rows 10
+  Wait lớn nhất (tổng 5 lần ấm): RESERVED_MEMORY_ALLOCATION_EXT 2 ms
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'SANPHAM'. Scan count 1, logical reads 2, physical reads 0
+    Table 'HOADON'. Scan count 1, logical reads 90, physical reads 0
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'CHITIETBANHANG'. Scan count 25, logical reads 1090, physical reads 0
+  Plan : Index Seek HOADON.IX_HOADON_NgayLap; Index Scan SANPHAM.IX_SANPHAM_Loai; Index Scan CHITIETBANHANG.IX_CTBH_SP; Index Seek CHITIETBANHANG.IX_CTBH_SP
+  Số dòng đã đọc (ActualRowsRead): 170261 -> BM-10_CO_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_HOADON_NgayLap ON dbo.HOADON DISABLE;
+  [SETUP] ALTER INDEX IX_HOADON_TrangThai ON dbo.HOADON DISABLE;
+  [SETUP] ALTER INDEX IX_CTBH_HD ON dbo.CHITIETBANHANG DISABLE;
+  [SETUP] ALTER INDEX IX_CTBH_SP ON dbo.CHITIETBANHANG DISABLE;
+  [SETUP] xong trong 5 ms
+
+=== [BM-10][KHONG_INDEX] Top 10 sản phẩm tháng 11 (join 3 bảng)
+  Lạnh : elapsed 52 ms, CPU 46 ms, logical 2916, physical 6, read-ahead 2910, client 71.19 ms
+  Ấm x5: elapsed trung vị 39 ms (min 38, max 43), CPU trung vị 47 ms, client trung vị 39.85 ms, logical 2916, scan count 2, rows 10
+  Wait lớn nhất (tổng 5 lần ấm): RESERVED_MEMORY_ALLOCATION_EXT 2 ms
+    Table 'CHITIETBANHANG'. Scan count 1, logical reads 1802, physical reads 0
+    Table 'HOADON'. Scan count 1, logical reads 1094, physical reads 0
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'SANPHAM'. Scan count 0, logical reads 20, physical reads 0
+  Plan : Index Scan HOADON.IX_HOADON_HV; Clustered Index Scan CHITIETBANHANG.PK_CHITIETBANHANG; Clustered Index Seek SANPHAM.PK_SANPHAM
+  Số dòng đã đọc (ActualRowsRead): 360010 -> BM-10_KHONG_INDEX.sqlplan
+  [SETUP] ALTER INDEX IX_HOADON_NgayLap ON dbo.HOADON REBUILD;
+  [SETUP] ALTER INDEX IX_HOADON_TrangThai ON dbo.HOADON REBUILD;
+  [SETUP] ALTER INDEX IX_CTBH_HD ON dbo.CHITIETBANHANG REBUILD;
+  [SETUP] ALTER INDEX IX_CTBH_SP ON dbo.CHITIETBANHANG REBUILD;
+  [SETUP] xong trong 291 ms
+
+=== [BM-11][HIEN_TAI] HV chưa check-out tại CN001 - index thiết kế hiện tại
+  Lạnh : elapsed 15 ms, CPU 64 ms, logical 6112, physical 13, read-ahead 6073, client 49.48 ms
+  Ấm x5: elapsed trung vị 9 ms (min 8, max 10), CPU trung vị 62 ms, client trung vị 10.43 ms, logical 6112, scan count 14, rows 22
+  Wait lớn nhất (tổng 5 lần ấm): CXCONSUMER 47 ms
+    Table 'CHECKIN'. Scan count 14, logical reads 6112, physical reads 0
+  Plan : Index Scan CHECKIN.IX_CHECKIN_CNVao
+  Partition đã đọc: CHECKIN=14 [1-14]
+  Số dòng đã đọc (ActualRowsRead): (plan song song) -> BM-11_HIEN_TAI.sqlplan
+  [SETUP] ALTER INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN DISABLE;
+  [SETUP] xong trong 62 ms
+
+=== [BM-11][DE_XUAT] HV chưa check-out tại CN001 - index đề xuất (INCLUDE TGRa)
+  Lạnh : elapsed 0 ms, CPU 0 ms, logical 3, physical 1, read-ahead 8, client 4.49 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.38 ms, logical 3, scan count 14, rows 22
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHECKIN'. Scan count 14, logical reads 3, physical reads 0
+  Plan : Index Seek CHECKIN.IX_CHECKIN_ChuaRa_DeXuat
+  Partition đã đọc: CHECKIN=14 [1-14]
+  Số dòng đã đọc (ActualRowsRead): 22 -> BM-11_DE_XUAT.sqlplan
+  [SETUP] ALTER INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN REBUILD;
+  [SETUP] xong trong 81 ms
+
+################ 05_Benchmark_Partition.sql ################
+
+=== [BP-01][PARTITION] Tổng hợp 1 tháng (11/2026)
+  Lạnh : elapsed 20 ms, CPU 0 ms, logical 397, physical 1, read-ahead 400, client 24.75 ms
+  Ấm x5: elapsed trung vị 18 ms (min 18, max 20), CPU trung vị 16 ms, client trung vị 19.36 ms, logical 397, scan count 1, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHECKIN'. Scan count 1, logical reads 397, physical reads 0
+  Plan : Index Scan CHECKIN.IX_CHECKIN_HV
+  Partition đã đọc: CHECKIN=1 [12-12]
+  Số dòng đã đọc (ActualRowsRead): 85470 -> BP-01_PARTITION.sqlplan
+
+=== [BP-01][KHONG_PARTITION] Tổng hợp 1 tháng (11/2026)
+  Lạnh : elapsed 19 ms, CPU 16 ms, logical 644, physical 2, read-ahead 647, client 22.55 ms
+  Ấm x5: elapsed trung vị 17 ms (min 16, max 18), CPU trung vị 16 ms, client trung vị 17.57 ms, logical 644, scan count 1, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHECKIN_KhongPartition'. Scan count 1, logical reads 644, physical reads 0
+  Plan : Clustered Index Seek CHECKIN_KhongPartition.IX_CHECKIN_TGVao
+  Số dòng đã đọc (ActualRowsRead): 85470 -> BP-01_KHONG_PARTITION.sqlplan
+
+=== [BP-02][PARTITION] Lượt check-in theo CN tháng 11
+  Lạnh : elapsed 19 ms, CPU 15 ms, logical 397, physical 1, read-ahead 400, client 24.71 ms
+  Ấm x5: elapsed trung vị 17 ms (min 17, max 18), CPU trung vị 16 ms, client trung vị 18.07 ms, logical 397, scan count 1, rows 12
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'Workfile'. Scan count 0, logical reads 0, physical reads 0
+    Table 'CHECKIN'. Scan count 1, logical reads 397, physical reads 0
+  Plan : Index Scan CHECKIN.IX_CHECKIN_HV
+  Partition đã đọc: CHECKIN=1 [12-12]
+  Số dòng đã đọc (ActualRowsRead): 85470 -> BP-02_PARTITION.sqlplan
+
+=== [BP-02][KHONG_PARTITION] Lượt check-in theo CN tháng 11
+  Lạnh : elapsed 18 ms, CPU 16 ms, logical 644, physical 2, read-ahead 647, client 23.34 ms
+  Ấm x5: elapsed trung vị 16 ms (min 15, max 17), CPU trung vị 16 ms, client trung vị 16.61 ms, logical 644, scan count 1, rows 12
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'Workfile'. Scan count 0, logical reads 0, physical reads 0
+    Table 'CHECKIN_KhongPartition'. Scan count 1, logical reads 644, physical reads 0
+  Plan : Clustered Index Seek CHECKIN_KhongPartition.IX_CHECKIN_TGVao
+  Số dòng đã đọc (ActualRowsRead): 85470 -> BP-02_KHONG_PARTITION.sqlplan
+
+=== [BP-03][PARTITION] Top 10 HV quý 4
+  Lạnh : elapsed 40 ms, CPU 156 ms, logical 1986, physical 3, read-ahead 661, client 49.52 ms
+  Ấm x5: elapsed trung vị 23 ms (min 22, max 26), CPU trung vị 141 ms, client trung vị 23.92 ms, logical 1986, scan count 11, rows 10
+  Wait lớn nhất (tổng 5 lần ấm): HTBUILD_AGG 129 ms
+    Table 'CHECKIN'. Scan count 11, logical reads 1986, physical reads 0
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+  Plan : Index Scan CHECKIN.IX_CHECKIN_UQ_MaHV_TGVao
+  Partition đã đọc: CHECKIN=3 [11-13] (static)
+  Số dòng đã đọc (ActualRowsRead): (plan song song) -> BP-03_PARTITION.sqlplan
+
+=== [BP-03][KHONG_PARTITION] Top 10 HV quý 4
+  Lạnh : elapsed 25 ms, CPU 110 ms, logical 1748, physical 2, read-ahead 1675, client 32.38 ms
+  Ấm x5: elapsed trung vị 20 ms (min 19, max 20), CPU trung vị 125 ms, client trung vị 20.99 ms, logical 1748, scan count 9, rows 10
+  Wait lớn nhất (tổng 5 lần ấm): CXSYNC_PORT 95 ms
+    Table 'CHECKIN_KhongPartition'. Scan count 9, logical reads 1748, physical reads 0
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+  Plan : Clustered Index Seek CHECKIN_KhongPartition.IX_CHECKIN_TGVao
+  Số dòng đã đọc (ActualRowsRead): (plan song song) -> BP-03_KHONG_PARTITION.sqlplan
+
+=== [BP-04][PARTITION] Lịch sử 1 HV, không lọc thời gian
+  Lạnh : elapsed 3 ms, CPU 0 ms, logical 35, physical 25, read-ahead 0, client 7.19 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.45 ms, logical 35, scan count 14, rows 10
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHECKIN'. Scan count 14, logical reads 35, physical reads 0
+  Plan : Index Seek CHECKIN.IX_CHECKIN_HV
+  Partition đã đọc: CHECKIN=14 [1-14]
+  Số dòng đã đọc (ActualRowsRead): 10 -> BP-04_PARTITION.sqlplan
+
+=== [BP-04][KHONG_PARTITION] Lịch sử 1 HV, không lọc thời gian
+  Lạnh : elapsed 0 ms, CPU 0 ms, logical 3, physical 2, read-ahead 0, client 3.75 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.38 ms, logical 3, scan count 1, rows 10
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHECKIN_KhongPartition'. Scan count 1, logical reads 3, physical reads 0
+  Plan : Index Seek CHECKIN_KhongPartition.IX_CHECKIN_HV
+  Số dòng đã đọc (ActualRowsRead): 10 -> BP-04_KHONG_PARTITION.sqlplan
+
+=== [BP-05][PARTITION] Lịch sử 1 HV trong tháng 11
+  Lạnh : elapsed 1 ms, CPU 16 ms, logical 5, physical 4, read-ahead 0, client 6.41 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.4 ms, logical 5, scan count 2, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHECKIN'. Scan count 2, logical reads 5, physical reads 0
+  Plan : Index Seek CHECKIN.IX_CHECKIN_HV
+  Partition đã đọc: CHECKIN=2 [12-13]
+  Số dòng đã đọc (ActualRowsRead): 1 -> BP-05_PARTITION.sqlplan
+
+=== [BP-05][KHONG_PARTITION] Lịch sử 1 HV trong tháng 11
+  Lạnh : elapsed 0 ms, CPU 0 ms, logical 3, physical 2, read-ahead 0, client 4.68 ms
+  Ấm x5: elapsed trung vị 0 ms (min 0, max 0), CPU trung vị 0 ms, client trung vị 0.28 ms, logical 3, scan count 1, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): (không)
+    Table 'CHECKIN_KhongPartition'. Scan count 1, logical reads 3, physical reads 0
+  Plan : Index Seek CHECKIN_KhongPartition.IX_CHECKIN_HV
+  Số dòng đã đọc (ActualRowsRead): 1 -> BP-05_KHONG_PARTITION.sqlplan
+
+=== [BP-06][PARTITION] Lọc bằng YEAR()/MONTH() (không sargable)
+  Lạnh : elapsed 46 ms, CPU 201 ms, logical 4643, physical 13, read-ahead 4618, client 52.33 ms
+  Ấm x5: elapsed trung vị 43 ms (min 40, max 45), CPU trung vị 190 ms, client trung vị 44.13 ms, logical 4643, scan count 14, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): CXSYNC_PORT 989 ms
+    Table 'CHECKIN'. Scan count 14, logical reads 4643, physical reads 0
+  Plan : Index Scan CHECKIN.IX_CHECKIN_HV
+  Partition đã đọc: CHECKIN=14 [1-14]
+  Số dòng đã đọc (ActualRowsRead): (plan song song) -> BP-06_PARTITION.sqlplan
+
+=== [BP-06][KHONG_PARTITION] Lọc bằng YEAR()/MONTH() (không sargable)
+  Lạnh : elapsed 30 ms, CPU 232 ms, logical 4676, physical 1, read-ahead 4648, client 35.97 ms
+  Ấm x5: elapsed trung vị 27 ms (min 27, max 28), CPU trung vị 250 ms, client trung vị 28.44 ms, logical 4676, scan count 9, rows 1
+  Wait lớn nhất (tổng 5 lần ấm): CXSYNC_PORT 206 ms
+    Table 'CHECKIN_KhongPartition'. Scan count 9, logical reads 4676, physical reads 0
+  Plan : Index Scan CHECKIN_KhongPartition.IX_CHECKIN_HV
+  Số dòng đã đọc (ActualRowsRead): (plan song song) -> BP-06_KHONG_PARTITION.sqlplan
+
+################ 06_Recheck_Anomaly.sql ################
+
+=== [AN-01][DO_LAI] Q4 cũ: lượt check-in theo chi nhánh (toàn bảng)
+  Lạnh : elapsed 20 ms, CPU 109 ms, logical 4643, physical 13, read-ahead 4618, client 26.59 ms
+  Ấm x5: elapsed trung vị 15 ms (min 14, max 17), CPU trung vị 63 ms, client trung vị 16.51 ms, logical 4643, scan count 14, rows 12
+  Wait lớn nhất (tổng 5 lần ấm): HTBUILD_AGG 132 ms
+    Table 'CHECKIN'. Scan count 14, logical reads 4643, physical reads 0
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+  Plan : Index Scan CHECKIN.IX_CHECKIN_HV
+  Số dòng đã đọc (ActualRowsRead): (plan song song) -> AN-01_DO_LAI.sqlplan
+
+=== [AN-02][DO_LAI] Q10 cũ: doanh thu chi tiết theo CN/ngày (join 3 bảng)
+  Lạnh : elapsed 40 ms, CPU 124 ms, logical 2128, physical 10, read-ahead 2009, client 62.21 ms
+  Ấm x5: elapsed trung vị 31 ms (min 31, max 32), CPU trung vị 205 ms, client trung vị 32.24 ms, logical 2128, scan count 42, rows 936
+  Wait lớn nhất (tổng 5 lần ấm): SESSION_WAIT_STATS_CHILDREN 206 ms
+    Table 'SANPHAM'. Scan count 8, logical reads 4, physical reads 0
+    Table 'HOADON'. Scan count 9, logical reads 1068, physical reads 0
+    Table 'CHITIETBANHANG'. Scan count 25, logical reads 1056, physical reads 0
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+    Table 'Worktable'. Scan count 0, logical reads 0, physical reads 0
+  Plan : Index Scan HOADON.IX_HOADON_NgayLap; Index Scan SANPHAM.IX_SANPHAM_Loai; Index Seek CHITIETBANHANG.IX_CTBH_SP
+  Số dòng đã đọc (ActualRowsRead): (plan song song) -> AN-02_DO_LAI.sqlplan
+
+Đã ghi: D:\project\csdlnc\fitlife-hub-database\results\Benchmark_Results\Benchmark_Results.csv
+Đã ghi: D:\project\csdlnc\fitlife-hub-database\results\Benchmark_Results\Benchmark_Summary.md
+Plan   : D:\project\csdlnc\fitlife-hub-database\results\Execution_Plans (36 file .sqlplan)
+
+################ 07_Benchmark_Maintenance.sql (chạy 1 lần, có thay đổi dữ liệu) ################
+Changed database context to 'FitLifeHub_Benchmark'.
+Ma|ThaoTac|Bang|SoDong|ThoiGian_ms|Log_KB|GhiChu
+--|-------|----|------|-----------|------|------
+M-01|REBUILD IX_CHECKIN_CNVao chỉ tháng 11 (PARTITION = 12)|CHECKIN|85470|33|NULL|Có partition: chỉ rebuild phần dữ liệu cần bảo trì
+M-01|REBUILD IX_CHECKIN_CNVao toàn bảng|CHECKIN_KhongPartition|1000000|149|NULL|Không partition: không rebuild riêng 1 tháng được
+M-02|Xóa tháng 01/2026 bằng DELETE|CHECKIN_KhongPartition|88320|1021|52913|Ghi log từng dòng của bảng + 5 index
+M-02|TRUNCATE partition 2 với PK hiện tại|CHECKIN|NULL|NULL|NULL|LỖI 3756: TRUNCATE TABLE statement failed. Index 'PK_CHECKIN' is not partitioned, but table 'CHECKIN' uses partition function 'PF_CheckIn_ByMonth'. Index and table must use an equivalent partition function.
+M-02|(một lần) Tạo lại PK_CHECKIN aligned (MaCheckIn, TGVao)|CHECKIN|1000000|466|NULL|Chi phí 1 lần khi đổi thiết kế
+M-02|Xóa tháng 01/2026 bằng TRUNCATE ... WITH (PARTITIONS (2))|CHECKIN|88320|0|63|Thao tác metadata: chỉ dealloc trang của partition
+KT|Số dòng còn lại tháng 01/2026|CHECKIN|0|NULL|NULL|NULL
+KT|Số dòng còn lại tháng 01/2026|CHECKIN_KhongPartition|0|NULL|NULL|NULL
+KT|Tổng số dòng còn lại|CHECKIN|911680|NULL|NULL|NULL
+KT|Tổng số dòng còn lại|CHECKIN_KhongPartition|911680|NULL|NULL|NULL
