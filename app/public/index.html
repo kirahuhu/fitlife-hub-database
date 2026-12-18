@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FitLife Hub — Khung kết nối SQL Server (Task 1)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>FitLife Hub</h1>
+        <p class="subtitle">Node.js (Express) + Microsoft SQL Server — Khung kiểm thử Stored Procedure &amp; lỗi 5xxxx</p>
+      </div>
+      <div id="dbBadge" class="badge badge-pending">Đang kiểm tra DB...</div>
+    </div>
+  </header>
+
+  <main class="container layout">
+    <section class="card">
+      <div class="card-header">
+        <h2>1. Trạng thái kết nối SQL Server</h2>
+        <button id="btnRefreshHealth" type="button" class="btn btn-secondary">Kiểm tra lại</button>
+      </div>
+      <div id="healthInfo" class="info-grid">
+        <p class="muted">Đang tải thông tin database...</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>2. Gọi thử Stored Procedure: <code>dbo.sp_CheckIn</code> / <code>dbo.sp_CheckOut</code></h2>
+      </div>
+      <p class="hint">
+        Trên DB seed sạch (chưa có hội viên nào mua gói), gọi <code>sp_CheckIn</code> sẽ trả về mã lỗi nghiệp vụ SQL
+        <strong>54001</strong> kèm <code>LyDo</code> từ <code>fn_KiemTraQuyenCheckIn(@MaHV, @MaCN, @ThoiDiem)</code>.
+      </p>
+
+      <form id="checkinForm" class="form-grid" novalidate>
+        <div class="field">
+          <label for="maHV">Mã hội viên (<code>@MaHV</code>)</label>
+          <input id="maHV" name="maHV" type="text" list="memberList" value="HV0002" required />
+          <datalist id="memberList"></datalist>
+        </div>
+
+        <div class="field">
+          <label for="maCN">Chi nhánh (<code>@MaCN</code>)</label>
+          <select id="maCN" name="maCN" required>
+            <option value="CN001">CN001 (đang tải...)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="cuaKiemSoat">Cửa kiểm soát (<code>@CuaKiemSoat</code>, tùy chọn)</label>
+          <input id="cuaKiemSoat" name="cuaKiemSoat" type="text" value="GATE01" maxlength="10" />
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Gọi sp_CheckIn</button>
+          <button id="btnCheckRight" type="button" class="btn btn-secondary">Xem quyền (fn_KiemTraQuyenCheckIn)</button>
+          <button id="btnCheckOut" type="button" class="btn btn-outline">Gọi sp_CheckOut</button>
+        </div>
+      </form>
+
+      <div id="resultBox" class="result-box hidden" role="status" aria-live="polite">
+        <div class="result-header">
+          <span id="resultTitle">Kết quả</span>
+          <span id="resultCode" class="code-pill"></span>
+        </div>
+        <p id="resultMessage" class="result-message"></p>
+        <pre id="resultJson" class="json-view"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
