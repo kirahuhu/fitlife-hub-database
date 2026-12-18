@@ -16,3 +16,11 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.bak
+
+# Web App (Node.js)
+node_modules/
+.env
+app/.env
+app/.env.local
+
+TASKS_TuanCuoi.md
