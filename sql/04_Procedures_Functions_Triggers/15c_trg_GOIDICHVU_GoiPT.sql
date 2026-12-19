@@ -6,10 +6,10 @@
 -- Trạng thái: SOURCE READY - Deployed
 -- =====================================================================
 -- Logic:
--- 1. Gói PT 1-1 PHẢI có dòng trong GOIPT
--- 2. Gói KHÔNG phải PT 1-1 KHÔNG được có dòng trong GOIPT
--- 3. Nếu LoaiGoi đổi từ PT 1-1 sang khác -> xóa GOIPT (hoặc THROW tùy policy)
---    Đây là UPDATE trên GOIDICHVU, check deleted vs inserted
+-- 1. Chỉ validate trên UPDATE (INSERT cho phép tạo PT 1-1 trước, SP tạo gói sẽ đảm bảo GOIPT)
+-- 2. Gói PT 1-1 PHẢI có dòng trong GOIPT (validate trên UPDATE)
+-- 3. Gói KHÔNG phải PT 1-1 KHÔNG được có dòng trong GOIPT
+-- 4. Nếu LoaiGoi đổi từ PT 1-1 sang khác -> xóa GOIPT (hoặc THROW tùy policy)
 -- =====================================================================
 
 USE FitLifeHub;
@@ -21,12 +21,12 @@ GO
 
 CREATE OR ALTER TRIGGER dbo.trg_GOIDICHVU_GoiPT
 ON dbo.GOIDICHVU
-AFTER INSERT, UPDATE
+AFTER UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
 
-    -- 1. Gói PT 1-1 PHẢI có dòng trong GOIPT
+    -- 1. Gói PT 1-1 PHẢI có dòng trong GOIPT (validate on UPDATE)
     IF EXISTS (
         SELECT 1
         FROM inserted i

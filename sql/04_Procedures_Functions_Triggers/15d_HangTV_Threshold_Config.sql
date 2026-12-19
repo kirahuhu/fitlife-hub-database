@@ -6,7 +6,12 @@
 -- Trạng thái: SOURCE READY - Configurable thresholds with safe defaults
 -- =====================================================================
 -- Mục đích: Cấu hình ngưỡng điểm Silver/Gold/Platinum dựa trên ChiTieuNam
--- An toàn: Default an toàn, có thể cấu hình lại khi nhóm xác nhận ngưỡng chính thức
+-- An toàn: Default an toàn, CẦN NHÓM XÁC NHẬN ngưỡng chính thức trước production
+-- =====================================================================
+-- Mặc định AN TOÀN (CHƯA CHỐT):
+--     Silver:    0 - 4,999,999 VNĐ
+--     Gold:      5,000,000 - 19,999,999 VNĐ
+--     Platinum:  >= 20,000,000 VNĐ
 -- =====================================================================
 
 USE FitLifeHub;

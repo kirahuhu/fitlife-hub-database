@@ -126,21 +126,39 @@ GO
 -- =====================================================================
 BEGIN TRANSACTION;
 BEGIN TRY
-    DECLARE @MaDKG CHAR(10);
-    SELECT TOP 1 @MaDKG = MaDKG
-    FROM dbo.DANGKYGOI
-    WHERE MaHV = N'HV0001'
-      AND MaGoi IN (SELECT MaGoi FROM dbo.GOIPT)
-      AND TrangThai = N'Đang hoạt động'
-      AND NgayHetHan > CAST(SYSDATETIME() AS DATE);
+    -- Tạo fixture riêng cho Case 2 (tạo DKG mới)
+    DECLARE @ChiTiet2 dbo.TTp_ChiTietHoaDon;
+    INSERT INTO @ChiTiet2 (MaSP, MaGoi, SoLuong) VALUES (NULL, N'GV007', 1);
 
+    DECLARE @Invoice2 TABLE (MaHD CHAR(10) NOT NULL, TongTien DECIMAL(15,0) NOT NULL, SoDong INT NOT NULL);
+    INSERT INTO @Invoice2 EXEC dbo.sp_LapHoaDon
+        @MaHV = N'HV0001', @MaNV = N'NV0001', @MaCN = N'CN001',
+        @ChiTiet = @ChiTiet2, @GiamGia = 0;
+
+    DECLARE @MaHD2 CHAR(10) = (SELECT MaHD FROM @Invoice2);
+    DECLARE @Gia007_2 DECIMAL(12,0) = (SELECT GiaTien FROM dbo.GOIDICHVU WHERE MaGoi = N'GV007');
+    DECLARE @NgayBD2 DATE = CAST(SYSDATETIME() AS DATE);
+
+    DECLARE @MaDKG2 CHAR(10) = N'DG' + RIGHT(N'00000000' + CONVERT(NVARCHAR(10), NEXT VALUE FOR dbo.Seq_MaDKG, 0), 8);
+
+    SET QUOTED_IDENTIFIER ON;
+    SET ANSI_NULLS ON;
+
+    INSERT INTO dbo.DANGKYGOI
+        (MaDKG, MaHV, MaGoi, MaHD, NgayBD, NgayHetHan, SoBuoiConLai, GiaBan, TrangThai)
+    VALUES
+        (@MaDKG2, N'HV0001', N'GV007', @MaHD2, @NgayBD2, DATEADD(MONTH, 30, @NgayBD2), 10, @Gia007_2, N'Đang hoạt động');
+
+    EXEC dbo.sp_ThanhToanHoaDon @MaHD = @MaHD2, @HinhThucTT = N'Tiền mặt', @SoTienNhan = NULL;
+
+    -- Đặt lịch
     DECLARE @Lot2 DATETIME2 = DATEADD(DAY, 2, CAST(SYSDATETIME() AS DATE));
     SET @Lot2 = DATEADD(HOUR, 10, @Lot2);
 
     DECLARE @KQ2 TABLE (MaLH CHAR(10), MaDKG CHAR(10), MaPT CHAR(10), MaCN CHAR(5), NgayGioTap DATETIME2, TrangThai NVARCHAR(20));
     INSERT INTO @KQ2
     EXEC dbo.sp_DatLichPT
-        @MaDKG = @MaDKG, @MaPT = N'NV0001', @MaCN = N'CN001',
+        @MaDKG = @MaDKG2, @MaPT = N'NV0001', @MaCN = N'CN001',
         @NgayGioTap = @Lot2, @ThoiLuongPhut = 60;
 
     DECLARE @MaLH2 CHAR(10) = (SELECT MaLH FROM @KQ2);
@@ -154,11 +172,11 @@ BEGIN TRY
         THROW 59991, N'Case 2: Điểm đánh giá không phải 1.', 1;
 
     DECLARE @SoBuoiConLai2 INT = (SELECT SoBuoiConLai FROM dbo.DANGKYGOI WHERE MaDKG = (SELECT MaDKG FROM dbo.LICHHENPT WHERE MaLH = @MaLH2));
-    IF @SoBuoiConLai2 <> 8
-        THROW 59992, N'Case 2: SoBuoiConLai không giảm từ 9 xuống 8.', 1;
+    IF @SoBuoiConLai2 <> 9
+        THROW 59992, N'Case 2: SoBuoiConLai không giảm từ 10 xuống 9.', 1;
 
     ROLLBACK TRANSACTION;
-    PRINT N'Case 2 PASS: Xác nhận hoàn thành điểm 1 -> TrangThai=Đã hoàn thành, SoBuoiConLai=8, DiemDanhGia=1.';
+    PRINT N'Case 2 PASS: Xác nhận hoàn thành điểm 1 -> TrangThai=Đã hoàn thành, SoBuoiConLai=9, DiemDanhGia=1.';
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
