@@ -3,76 +3,783 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FitLife Hub — Khung kết nối SQL Server (Task 1)</title>
+  <title>FitLife Hub — Hệ thống Quản lý Phòng Gym</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <div>
-        <h1>FitLife Hub</h1>
-        <p class="subtitle">Node.js (Express) + Microsoft SQL Server — Khung kiểm thử Stored Procedure &amp; lỗi 5xxxx</p>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" aria-label="Điều hướng chính">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6.5 6.5v11" />
+            <path d="M17.5 6.5v11" />
+            <path d="M3.5 9v6" />
+            <path d="M20.5 9v6" />
+            <path d="M6.5 12h11" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">FITLIFE HUB</div>
+          <div class="brand-tag">Quản lý câu lạc bộ</div>
+        </div>
       </div>
-      <div id="dbBadge" class="badge badge-pending">Đang kiểm tra DB...</div>
-    </div>
-  </header>
 
-  <main class="container layout">
-    <section class="card">
-      <div class="card-header">
-        <h2>1. Trạng thái kết nối SQL Server</h2>
-        <button id="btnRefreshHealth" type="button" class="btn btn-secondary">Kiểm tra lại</button>
-      </div>
-      <div id="healthInfo" class="info-grid">
-        <p class="muted">Đang tải thông tin database...</p>
-      </div>
-    </section>
+      <nav class="nav-list" role="tablist" aria-label="Phân hệ nghiệp vụ">
+        <button
+          type="button"
+          class="nav-item is-active"
+          role="tab"
+          id="tab-btn-members"
+          aria-selected="true"
+          aria-controls="panel-members"
+          data-tab="members"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span>Tra cứu hội viên</span>
+        </button>
 
-    <section class="card">
-      <div class="card-header">
-        <h2>2. Gọi thử Stored Procedure: <code>dbo.sp_CheckIn</code> / <code>dbo.sp_CheckOut</code></h2>
-      </div>
-      <p class="hint">
-        Trên DB seed sạch (chưa có hội viên nào mua gói), gọi <code>sp_CheckIn</code> sẽ trả về mã lỗi nghiệp vụ SQL
-        <strong>54001</strong> kèm <code>LyDo</code> từ <code>fn_KiemTraQuyenCheckIn(@MaHV, @MaCN, @ThoiDiem)</code>.
-      </p>
+        <button
+          type="button"
+          class="nav-item"
+          role="tab"
+          id="tab-btn-invoices"
+          aria-selected="false"
+          aria-controls="panel-invoices"
+          data-tab="invoices"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="5" width="20" height="14" rx="2" />
+            <line x1="2" y1="10" x2="22" y2="10" />
+          </svg>
+          <span>Hóa đơn &amp; Thanh toán</span>
+        </button>
 
-      <form id="checkinForm" class="form-grid" novalidate>
-        <div class="field">
-          <label for="maHV">Mã hội viên (<code>@MaHV</code>)</label>
-          <input id="maHV" name="maHV" type="text" list="memberList" value="HV0002" required />
-          <datalist id="memberList"></datalist>
+        <button
+          type="button"
+          class="nav-item"
+          role="tab"
+          id="tab-btn-checkin"
+          aria-selected="false"
+          aria-controls="panel-checkin"
+          data-tab="checkin"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 11l3 3L22 4" />
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>
+          <span>Check-in / Check-out</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-item"
+          role="tab"
+          id="tab-btn-pt"
+          aria-selected="false"
+          aria-controls="panel-pt"
+          data-tab="pt"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <line x1="16" y1="2" x2="16" y2="6" />
+            <line x1="8" y1="2" x2="8" y2="6" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
+          <span>Lịch PT &amp; Báo cáo</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="db-card">
+          <div class="db-card-top">
+            <span id="dbStatusDot" class="status-dot is-pending" aria-hidden="true"></span>
+            <span id="dbStatusLabel" class="db-status-text">Đang kết nối...</span>
+            <button id="btnRefreshHealth" type="button" class="icon-btn" title="Kiểm tra trạng thái hệ thống" aria-label="Kiểm tra trạng thái hệ thống">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+            </button>
+          </div>
+          <div id="dbMetaText" class="db-meta">FitLife Hub</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- ==================== TAB 1: TRA CUU HOI VIEN ==================== -->
+      <section id="panel-members" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-members">
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">QUẢN LÝ &amp; TRA CỨU HỘI VIÊN</h1>
+            <p class="page-subtitle">Tìm kiếm nhanh theo họ tên, số điện thoại, mã hội viên hoặc mã thẻ tập</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnReloadMembers" type="button" class="btn btn-secondary">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+              <span>Làm mới</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- KPI Strip -->
+        <div class="kpi-strip" aria-label="Chỉ số tổng quan hội viên">
+          <div class="kpi-card">
+            <div class="kpi-label">TỔNG HỘI VIÊN</div>
+            <div id="kpiTotalMembers" class="kpi-value">--</div>
+            <div class="kpi-sub">Toàn hệ thống chi nhánh</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">ĐANG HOẠT ĐỘNG</div>
+            <div id="kpiActiveMembers" class="kpi-value text-accent">--</div>
+            <div class="kpi-sub">Hồ sơ đang sử dụng dịch vụ</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">GÓI ĐANG HIỆU LỰC</div>
+            <div id="kpiActivePackages" class="kpi-value text-primary">--</div>
+            <div class="kpi-sub">Gói tập đã kích hoạt</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">TỔNG ĐIỂM LOYALTY</div>
+            <div id="kpiTotalLoyalty" class="kpi-value">--</div>
+            <div class="kpi-sub">Điểm tích lũy toàn hệ thống</div>
+          </div>
         </div>
 
-        <div class="field">
-          <label for="maCN">Chi nhánh (<code>@MaCN</code>)</label>
-          <select id="maCN" name="maCN" required>
-            <option value="CN001">CN001 (đang tải...)</option>
-          </select>
+        <!-- Filter & Search Bar -->
+        <div class="toolbar-card">
+          <div class="search-row">
+            <div class="search-field">
+              <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                id="memberSearchInput"
+                type="search"
+                placeholder="Tìm theo họ tên, số điện thoại, mã hội viên hoặc mã thẻ..."
+                autocomplete="off"
+                aria-label="Tìm kiếm hội viên"
+              />
+              <button id="btnClearSearch" type="button" class="search-clear hidden" aria-label="Xóa từ khóa tìm kiếm">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="select-wrap">
+              <label for="tierFilter" class="sr-only">Lọc theo hạng thành viên</label>
+              <select id="tierFilter" aria-label="Lọc theo hạng thành viên">
+                <option value="">Tất cả hạng TV</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div id="statusChips" class="chip-list" role="group" aria-label="Lọc theo trạng thái hội viên">
+              <button type="button" class="chip is-active" data-status="">Tất cả trạng thái</button>
+            </div>
+            <div id="memberCountBadge" class="result-count" aria-live="polite">Đang tải...</div>
+          </div>
         </div>
 
-        <div class="field">
-          <label for="cuaKiemSoat">Cửa kiểm soát (<code>@CuaKiemSoat</code>, tùy chọn)</label>
-          <input id="cuaKiemSoat" name="cuaKiemSoat" type="text" value="GATE01" maxlength="10" />
+        <!-- Split Workspace: Table + Detail Panel -->
+        <div class="split-workspace">
+          <div class="surface-card table-card">
+            <div class="table-wrap">
+              <table class="data-table" aria-label="Danh sách hội viên">
+                <thead>
+                  <tr>
+                    <th>Mã HV</th>
+                    <th>Hội viên</th>
+                    <th>Số điện thoại</th>
+                    <th>Hạng TV</th>
+                    <th class="num">Điểm tích lũy</th>
+                    <th class="num">Gói đang dùng</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody id="membersTableBody">
+                  <tr>
+                    <td colspan="7" class="table-state">Đang tải danh sách hội viên...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Detail Panel -->
+          <aside class="surface-card detail-panel" aria-label="Chi tiết hội viên" aria-live="polite">
+            <div id="memberDetailEmpty" class="detail-empty">
+              <div class="empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+              </div>
+              <h3>Chọn một hội viên</h3>
+              <p>Nhấn vào một dòng trong bảng để xem hồ sơ chi tiết, điểm tích lũy, gói tập và lịch sử giao dịch.</p>
+            </div>
+
+            <div id="memberDetailContent" class="detail-content hidden">
+              <div class="detail-head">
+                <div id="detailAvatar" class="avatar-block" aria-hidden="true">HV</div>
+                <div class="detail-identity">
+                  <div class="detail-name-row">
+                    <h2 id="detailHoTen" class="detail-name">--</h2>
+                    <span id="detailTrangThai" class="status-badge">--</span>
+                  </div>
+                  <div class="detail-meta-row">
+                    <span id="detailMaHV" class="code-chip">--</span>
+                    <span id="detailHangTV" class="tier-badge">--</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="detail-cta-row">
+                <button id="btnQuickCheckIn" type="button" class="btn btn-primary btn-sm">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 11l3 3L22 4" />
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                  </svg>
+                  <span>Check-in ngay</span>
+                </button>
+                <button id="btnQuickInvoice" type="button" class="btn btn-secondary btn-sm">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="5" width="20" height="14" rx="2" />
+                    <line x1="2" y1="10" x2="22" y2="10" />
+                  </svg>
+                  <span>Lập hóa đơn</span>
+                </button>
+              </div>
+
+              <div class="detail-metrics">
+                <div class="metric-box">
+                  <span class="metric-label">ĐIỂM LOYALTY</span>
+                  <strong id="detailLoyalty" class="metric-num text-primary">0</strong>
+                </div>
+                <div class="metric-box">
+                  <span class="metric-label">CHI TIÊU NĂM</span>
+                  <strong id="detailChiTieu" class="metric-num">0 ₫</strong>
+                </div>
+              </div>
+
+              <div class="detail-section">
+                <h3 class="section-heading">Thông tin cá nhân</h3>
+                <dl id="detailProfileGrid" class="profile-grid"></dl>
+              </div>
+
+              <div class="detail-section">
+                <div class="section-heading-row">
+                  <h3 class="section-heading">Gói dịch vụ</h3>
+                  <span id="detailPkgCount" class="mini-count">0</span>
+                </div>
+                <div id="detailPackagesList" class="stack-list"></div>
+              </div>
+
+              <div class="detail-section">
+                <div class="section-heading-row">
+                  <h3 class="section-heading">Hóa đơn gần đây</h3>
+                  <span id="detailInvCount" class="mini-count">0</span>
+                </div>
+                <div id="detailInvoicesList" class="stack-list"></div>
+              </div>
+
+              <div class="detail-section">
+                <div class="section-heading-row">
+                  <h3 class="section-heading">Lịch sử Check-in gần đây</h3>
+                  <span id="detailCiCount" class="mini-count">0</span>
+                </div>
+                <div id="detailCheckinsList" class="stack-list"></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: HOA DON & THANH TOAN ==================== -->
+      <section id="panel-invoices" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-invoices" hidden>
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">LẬP HÓA ĐƠN &amp; THANH TOÁN</h1>
+            <p class="page-subtitle">Đăng ký gói tập, bán sản phẩm, xác nhận thanh toán và kích hoạt quyền lợi hội viên</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnReloadInvoices" type="button" class="btn btn-secondary">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+              <span>Làm mới</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Invoice Builder (2 columns) -->
+        <div class="invoice-builder-grid">
+          <!-- Left: Header fields + Item picker -->
+          <div class="surface-card card-pad">
+            <div class="block-head">
+              <h2 class="block-title">1. Thông tin hóa đơn &amp; Chọn dịch vụ</h2>
+              <span id="invBranchStockTag" class="mini-count">Chi nhánh</span>
+            </div>
+
+            <div class="form-grid form-grid-2">
+              <div class="field">
+                <label id="lblInvMaHV">Hội viên</label>
+                <div id="comboInvMaHV" class="combo-root"></div>
+              </div>
+
+              <div class="field">
+                <label id="lblInvMaCN">Chi nhánh</label>
+                <div id="comboInvMaCN" class="combo-root"></div>
+              </div>
+
+              <div class="field">
+                <label id="lblInvMaNV">Nhân viên lập</label>
+                <div id="comboInvMaNV" class="combo-root"></div>
+              </div>
+
+              <div class="field">
+                <label for="invGiamGia">Giảm giá (VNĐ)</label>
+                <input id="invGiamGia" type="number" value="0" step="10000" />
+              </div>
+            </div>
+
+            <div class="picker-divider"></div>
+
+            <div class="picker-top">
+              <div class="segmented" role="group" aria-label="Loại mặt hàng cần thêm">
+                <button id="btnPickPackage" type="button" class="seg-btn is-active" data-kind="package">Gói dịch vụ</button>
+                <button id="btnPickProduct" type="button" class="seg-btn" data-kind="product">Sản phẩm</button>
+              </div>
+
+              <label class="checkbox-inline">
+                <input id="chkShowStopped" type="checkbox" />
+                <span>Bao gồm mục ngừng kinh doanh</span>
+              </label>
+            </div>
+
+            <div class="picker-row">
+              <div class="field picker-select-field">
+                <label id="invItemLabel">Chọn gói dịch vụ</label>
+                <div id="comboInvItem" class="combo-root"></div>
+              </div>
+
+              <div class="field picker-qty-field">
+                <label for="invItemQty">Số lượng</label>
+                <input id="invItemQty" type="number" min="1" value="1" />
+              </div>
+
+              <button id="btnAddCartItem" type="button" class="btn btn-primary picker-add-btn">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                <span>Thêm vào giỏ</span>
+              </button>
+            </div>
+
+            <p id="invSelectedItemNote" class="item-note">Chọn gói dịch vụ hoặc sản phẩm rồi bấm Thêm vào giỏ.</p>
+          </div>
+
+          <!-- Right: Cart & Summary -->
+          <div class="surface-card card-pad cart-card">
+            <div class="block-head">
+              <h2 class="block-title">2. Giỏ hàng</h2>
+              <span id="cartCountBadge" class="mini-count">0 mục</span>
+            </div>
+
+            <div class="table-wrap cart-table-wrap">
+              <table class="data-table cart-table" aria-label="Chi tiết giỏ hàng">
+                <thead>
+                  <tr>
+                    <th>Mặt hàng</th>
+                    <th class="num">Đơn giá</th>
+                    <th class="num">SL</th>
+                    <th class="num">Thành tiền</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="cartTableBody">
+                  <tr>
+                    <td colspan="5" class="table-state">Chưa có mặt hàng nào trong giỏ. Chọn gói tập hoặc sản phẩm bên trái để thêm.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="summary-panel">
+              <div class="summary-line">
+                <span>Tạm tính</span>
+                <strong id="cartSubtotal">0 ₫</strong>
+              </div>
+              <div class="summary-line">
+                <span>Giảm giá</span>
+                <strong id="cartDiscount">0 ₫</strong>
+              </div>
+              <div class="summary-line summary-total">
+                <span>TỔNG THANH TOÁN</span>
+                <strong id="cartGrandTotal" class="text-primary">0 ₫</strong>
+              </div>
+              <p class="summary-note">Đơn giá được áp dụng tự động theo bảng giá hiện hành tại thời điểm lập hóa đơn.</p>
+            </div>
+
+            <div class="actions">
+              <button id="btnSubmitInvoice" type="button" class="btn btn-primary">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="16" y1="13" x2="8" y2="13" />
+                  <line x1="16" y1="17" x2="8" y2="17" />
+                </svg>
+                <span>Lập hóa đơn</span>
+              </button>
+              <button id="btnClearCart" type="button" class="btn btn-outline">Xóa giỏ</button>
+            </div>
+
+            <div id="invoiceResultBox" class="result-box hidden" role="status" aria-live="polite">
+              <div class="result-header">
+                <span id="invoiceResultTitle">Kết quả</span>
+                <span id="invoiceResultCode" class="code-pill"></span>
+              </div>
+              <p id="invoiceResultMessage" class="result-message"></p>
+            </div>
+          </div>
         </div>
 
-        <div class="actions">
-          <button type="submit" class="btn btn-primary">Gọi sp_CheckIn</button>
-          <button id="btnCheckRight" type="button" class="btn btn-secondary">Xem quyền (fn_KiemTraQuyenCheckIn)</button>
-          <button id="btnCheckOut" type="button" class="btn btn-outline">Gọi sp_CheckOut</button>
+        <!-- Invoice List & Detail -->
+        <div class="toolbar-card">
+          <div class="filter-bar">
+            <div id="invoiceStatusChips" class="chip-list" role="group" aria-label="Lọc hóa đơn theo trạng thái">
+              <button type="button" class="chip is-active" data-inv-status="">Tất cả hóa đơn</button>
+              <button type="button" class="chip" data-inv-status="Chờ thanh toán">Chờ thanh toán</button>
+              <button type="button" class="chip" data-inv-status="Đã thanh toán">Đã thanh toán</button>
+              <button type="button" class="chip" data-inv-status="Đã hủy">Đã hủy</button>
+            </div>
+            <div class="inv-search-inline">
+              <input id="invoiceSearchInput" type="search" placeholder="Tìm theo mã hóa đơn hoặc tên hội viên..." aria-label="Tìm kiếm hóa đơn" />
+              <span id="invoiceCountBadge" class="result-count">0 hóa đơn</span>
+            </div>
+          </div>
         </div>
-      </form>
 
-      <div id="resultBox" class="result-box hidden" role="status" aria-live="polite">
-        <div class="result-header">
-          <span id="resultTitle">Kết quả</span>
-          <span id="resultCode" class="code-pill"></span>
+        <div class="split-workspace">
+          <div class="surface-card table-card">
+            <div class="table-wrap">
+              <table class="data-table" aria-label="Danh sách hóa đơn">
+                <thead>
+                  <tr>
+                    <th>Mã HĐ</th>
+                    <th>Hội viên</th>
+                    <th>Chi nhánh</th>
+                    <th>Ngày lập</th>
+                    <th class="num">Số mục</th>
+                    <th class="num">Tổng tiền</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody id="invoicesTableBody">
+                  <tr>
+                    <td colspan="7" class="table-state">Đang tải danh sách hóa đơn...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="surface-card detail-panel" aria-label="Chi tiết hóa đơn" aria-live="polite">
+            <div id="invoiceDetailEmpty" class="detail-empty">
+              <div class="empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+              </div>
+              <h3>Chi tiết hóa đơn</h3>
+              <p>Chọn một hóa đơn trong bảng để xem danh sách dịch vụ, thực hiện thanh toán hoặc kiểm tra gói đã kích hoạt.</p>
+            </div>
+
+            <div id="invoiceDetailContent" class="detail-content hidden">
+              <div class="detail-name-row">
+                <div>
+                  <span id="invDetMaHD" class="code-chip">--</span>
+                  <h3 id="invDetHoiVien" class="inv-detail-title">--</h3>
+                </div>
+                <span id="invDetStatus" class="status-badge">--</span>
+              </div>
+
+              <dl id="invDetMeta" class="profile-grid"></dl>
+
+              <div class="detail-section">
+                <div class="section-heading-row">
+                  <h3 class="section-heading">Chi tiết đơn hàng</h3>
+                  <span id="invDetItemCount" class="mini-count">0</span>
+                </div>
+                <div id="invDetItemsList" class="stack-list"></div>
+              </div>
+
+              <div id="payInvoiceSection" class="detail-section pay-box hidden">
+                <h3 class="section-heading">Xác nhận thanh toán</h3>
+                <form id="payInvoiceForm" class="pay-form" novalidate>
+                  <div class="field">
+                    <label for="payMethod">Hình thức thanh toán</label>
+                    <select id="payMethod" required>
+                      <option value="Tiền mặt">Tiền mặt</option>
+                      <option value="VNPay">VNPay</option>
+                      <option value="Thẻ">Thẻ</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="payAmount">Số tiền thực nhận (VNĐ)</label>
+                    <input id="payAmount" type="number" step="1000" />
+                  </div>
+                  <button id="btnPayInvoice" type="submit" class="btn btn-accent">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Xác nhận thanh toán</span>
+                  </button>
+                </form>
+              </div>
+
+              <div id="payErrorBox" class="result-box error hidden" role="status" aria-live="polite">
+                <div class="result-header">
+                  <span id="payErrorTitle">Thanh toán không thành công</span>
+                  <span id="payErrorCode" class="code-pill"></span>
+                </div>
+                <p id="payErrorMessage" class="result-message"></p>
+              </div>
+
+              <div id="payActivationSection" class="detail-section activation-box hidden" aria-live="polite">
+                <div class="section-heading-row">
+                  <h3 class="section-heading text-accent">Gói đã kích hoạt &amp; Điểm Loyalty</h3>
+                  <span id="payEarnedBadge" class="status-badge status-active hidden">+0 điểm</span>
+                </div>
+
+                <div class="detail-metrics">
+                  <div class="metric-box">
+                    <span class="metric-label">ĐIỂM LOYALTY HIỆN TẠI</span>
+                    <strong id="payMemberLoyalty" class="metric-num text-primary">0 điểm</strong>
+                  </div>
+                  <div class="metric-box">
+                    <span class="metric-label">CHI TIÊU NĂM</span>
+                    <strong id="payMemberSpend" class="metric-num">0 ₫</strong>
+                  </div>
+                </div>
+
+                <div class="activation-subblock">
+                  <div class="section-heading-row">
+                    <span class="mini-label">Gói tập đã kích hoạt</span>
+                    <span id="payPkgCount" class="mini-count">0</span>
+                  </div>
+                  <div id="payActivatedPackages" class="stack-list"></div>
+                </div>
+
+                <div id="payStockWrap" class="activation-subblock hidden">
+                  <div class="section-heading-row">
+                    <span class="mini-label">Cập nhật tồn kho chi nhánh</span>
+                  </div>
+                  <div id="payStockList" class="stack-list"></div>
+                </div>
+
+                <button id="btnGoCheckInAfterPay" type="button" class="btn btn-primary btn-sm">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 11l3 3L22 4" />
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                  </svg>
+                  <span>Check-in ngay cho hội viên này</span>
+                </button>
+              </div>
+            </div>
+          </aside>
         </div>
-        <p id="resultMessage" class="result-message"></p>
-        <pre id="resultJson" class="json-view"></pre>
-      </div>
-    </section>
-  </main>
+      </section>
+
+      <!-- ==================== TAB 3: CHECK-IN / CHECK-OUT ==================== -->
+      <section id="panel-checkin" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-checkin" hidden>
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">CỔNG CHECK-IN / CHECK-OUT</h1>
+            <p class="page-subtitle">Kiểm tra quyền tập, ghi nhận lượt vào phòng và theo dõi hội viên đang tập theo thời gian thực</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnReloadCheckIn" type="button" class="btn btn-secondary">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+              <span>Làm mới</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Check-in KPI Strip -->
+        <div class="kpi-strip kpi-strip-3" aria-label="Thống kê check-in hiện tại">
+          <div class="kpi-card">
+            <div class="kpi-label">ĐANG TẬP TRONG PHÒNG</div>
+            <div id="kpiInGymCount" class="kpi-value text-accent">0</div>
+            <div class="kpi-sub">Hội viên chưa check-out</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">LƯỢT GẦN ĐÂY</div>
+            <div id="kpiRecentCheckInCount" class="kpi-value">0</div>
+            <div class="kpi-sub">20 lượt ra/vào mới nhất</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">PHẠM VI HIỂN THỊ</div>
+            <div id="kpiCheckInBranchLabel" class="kpi-value text-primary">Tất cả</div>
+            <div class="kpi-sub">Chi nhánh đang lọc bên dưới</div>
+          </div>
+        </div>
+
+        <!-- 2-column Check-in Workspace -->
+        <div class="checkin-workspace-grid">
+          <!-- Left: Check-in / Check-out Gate Form -->
+          <div class="surface-card checkin-card">
+            <div class="block-head">
+              <h2 class="block-title">1. Quẹt thẻ Check-in / Check-out</h2>
+            </div>
+
+            <form id="checkinForm" class="form-grid" novalidate>
+              <div class="field">
+                <label id="lblCiMaHV">Hội viên</label>
+                <div id="comboCiMaHV" class="combo-root"></div>
+              </div>
+
+              <div class="field">
+                <label id="lblCiMaCN">Chi nhánh</label>
+                <div id="comboCiMaCN" class="combo-root"></div>
+              </div>
+
+              <div class="field">
+                <label for="cuaKiemSoat">Cửa kiểm soát</label>
+                <input id="cuaKiemSoat" name="cuaKiemSoat" type="text" value="GATE01" maxlength="10" placeholder="VD: GATE01" />
+              </div>
+
+              <div class="actions">
+                <button type="submit" class="btn btn-primary">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 11l3 3L22 4" />
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                  </svg>
+                  <span>Check-in vào phòng</span>
+                </button>
+                <button id="btnCheckRight" type="button" class="btn btn-secondary">Kiểm tra quyền tập</button>
+                <button id="btnCheckOut" type="button" class="btn btn-outline">Check-out</button>
+              </div>
+            </form>
+
+            <div id="resultBox" class="result-box hidden" role="status" aria-live="polite">
+              <div class="result-header">
+                <span id="resultTitle">Kết quả</span>
+                <span id="resultCode" class="code-pill"></span>
+              </div>
+              <p id="resultMessage" class="result-message"></p>
+            </div>
+          </div>
+
+          <!-- Right: Active In-Gym Members with 1-click Check-out -->
+          <div class="surface-card card-pad active-gym-card">
+            <div class="block-head">
+              <h2 class="block-title">2. Đang tập trong phòng</h2>
+              <div class="active-filter-wrap">
+                <div id="comboActiveBranch" class="combo-root combo-compact"></div>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table compact-table" aria-label="Hội viên đang tập chưa check-out">
+                <thead>
+                  <tr>
+                    <th>Hội viên</th>
+                    <th>Chi nhánh / Cửa</th>
+                    <th>Giờ vào</th>
+                    <th class="num">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="activeCheckInsBody">
+                  <tr>
+                    <td colspan="4" class="table-state">Đang tải danh sách đang tập...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom: Recent Check-in / Check-out History -->
+        <div class="surface-card table-card">
+          <div class="table-card-head">
+            <h2 class="block-title">3. Lịch sử Check-in / Check-out gần đây</h2>
+            <span id="recentCheckInBadge" class="mini-count">0 lượt</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" aria-label="Lịch sử check-in gần đây">
+              <thead>
+                <tr>
+                  <th>Lượt</th>
+                  <th>Hội viên</th>
+                  <th>Chi nhánh</th>
+                  <th>Cửa</th>
+                  <th>Giờ vào</th>
+                  <th>Giờ ra</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody id="recentCheckInsBody">
+                <tr>
+                  <td colspan="7" class="table-state">Chưa có lượt check-in nào.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: LICH PT & BAO CAO ==================== -->
+      <section id="panel-pt" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-pt" hidden>
+        <header class="page-header">
+          <div>
+            <h1 class="page-title">ĐẶT LỊCH PT &amp; BÁO CÁO</h1>
+            <p class="page-subtitle">Quản lý lịch tập huấn luyện viên cá nhân 1-1 và thống kê hoạt động kinh doanh</p>
+          </div>
+        </header>
+
+        <div class="surface-card placeholder-card">
+          <div class="placeholder-badge">Đang phát triển</div>
+          <h2>Đặt lịch PT 1-1 &amp; Báo cáo doanh thu</h2>
+          <p class="muted">
+            Phân hệ này đang được hoàn thiện với các chức năng chính:
+          </p>
+          <ul class="roadmap-list">
+            <li>Đặt lịch tập cùng huấn luyện viên 1-1 theo chi nhánh và khung giờ mở cửa.</li>
+            <li>Tự động kiểm tra và ngăn chặn trùng lịch khi có nhiều yêu cầu đặt cùng lúc.</li>
+            <li>Báo cáo doanh thu theo chi nhánh, theo tháng và hiệu suất huấn luyện viên.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <script src="/app.js"></script>
 </body>

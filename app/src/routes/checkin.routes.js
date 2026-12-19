@@ -3,7 +3,7 @@ const { sql, getPool, execProc, trimRow } = require('../db');
 
 const router = express.Router();
 
-// GET /api/checkin/meta - Lay danh sach chi nhanh & hoi vien de chon nhanh khi test
+// GET /api/checkin/meta - Danh sach chi nhanh & toan bo hoi vien (+ so goi hoat dong)
 router.get('/meta', async (_req, res, next) => {
   try {
     const pool = await getPool();
@@ -11,12 +11,25 @@ router.get('/meta', async (_req, res, next) => {
       pool.request().query(`
         SELECT MaCN, TenCN, TrangThai
         FROM dbo.CHINHANH
-        ORDER BY MaCN
+        ORDER BY CASE WHEN TrangThai = N'Đang hoạt động' THEN 0 ELSE 1 END, MaCN
       `),
       pool.request().query(`
-        SELECT TOP (20) MaHV, HoTen, SoDT, TrangThai
-        FROM dbo.HOIVIEN
-        ORDER BY MaHV
+        SELECT
+          h.MaHV,
+          h.HoTen,
+          h.SoDT,
+          h.TrangThai,
+          ISNULL(pk.SoGoiHoatDong, 0) AS SoGoiHoatDong
+        FROM dbo.HOIVIEN h
+        OUTER APPLY (
+          SELECT COUNT(*) AS SoGoiHoatDong
+          FROM dbo.DANGKYGOI k
+          WHERE k.MaHV = h.MaHV
+            AND k.TrangThai = N'Đang hoạt động'
+        ) pk
+        ORDER BY
+          CASE WHEN ISNULL(pk.SoGoiHoatDong, 0) > 0 THEN 0 ELSE 1 END,
+          h.MaHV
       `),
     ]);
 
@@ -25,6 +38,68 @@ router.get('/meta', async (_req, res, next) => {
       data: {
         branches: branchesRes.recordset.map(trimRow),
         members: membersRes.recordset.map(trimRow),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/checkin/active?maCN=CN001
+// Danh sach cac luot dang tap chua check-out (TGRa IS NULL) + 20 luot gan nhat
+router.get('/active', async (req, res, next) => {
+  try {
+    const maCN = String(req.query.maCN || '').trim() || null;
+    const pool = await getPool();
+
+    const [activeRes, recentRes] = await Promise.all([
+      pool
+        .request()
+        .input('MaCN', sql.Char(5), maCN)
+        .query(`
+          SELECT
+            c.MaCheckIn,
+            c.MaHV,
+            h.HoTen,
+            h.SoDT,
+            c.MaCN,
+            cn.TenCN,
+            c.TGVao,
+            c.CuaKiemSoat,
+            DATEDIFF(MINUTE, c.TGVao, SYSDATETIME()) AS PhutDaTap
+          FROM dbo.CHECKIN c
+          JOIN dbo.HOIVIEN h ON h.MaHV = c.MaHV
+          LEFT JOIN dbo.CHINHANH cn ON cn.MaCN = c.MaCN
+          WHERE c.TGRa IS NULL
+            AND (@MaCN IS NULL OR c.MaCN = @MaCN)
+          ORDER BY c.TGVao DESC, c.MaCheckIn DESC
+        `),
+      pool
+        .request()
+        .input('MaCN', sql.Char(5), maCN)
+        .query(`
+          SELECT TOP (20)
+            c.MaCheckIn,
+            c.MaHV,
+            h.HoTen,
+            c.MaCN,
+            cn.TenCN,
+            c.TGVao,
+            c.TGRa,
+            c.CuaKiemSoat
+          FROM dbo.CHECKIN c
+          JOIN dbo.HOIVIEN h ON h.MaHV = c.MaHV
+          LEFT JOIN dbo.CHINHANH cn ON cn.MaCN = c.MaCN
+          WHERE (@MaCN IS NULL OR c.MaCN = @MaCN)
+          ORDER BY c.TGVao DESC, c.MaCheckIn DESC
+        `),
+    ]);
+
+    res.json({
+      ok: true,
+      data: {
+        active: activeRes.recordset.map(trimRow),
+        recent: recentRes.recordset.map(trimRow),
       },
     });
   } catch (err) {
