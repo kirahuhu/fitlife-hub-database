@@ -156,7 +156,7 @@ FitLifeHub_Database_Project/
 │   │   └── (NEW triggers/SPs pending)
 │   ├── 06_Data/01_SeedReferenceData.sql
 │   ├── 06_Query_Scenarios/ (10 scenario files)
-│   ├── 07_Benchmarks/ (7 files)
+│   ├── 07_Benchmarks/ (8 SQL + Run_Benchmark.ps1)
 │   ├── 08_Tests/
 │   │   ├── Functional/ (4 test suites)
 │   │   ├── Concurrency/ (4 test cases)
@@ -255,13 +255,16 @@ Phase 4: Tests
 ├── 08_Tests/Functional/*.sql
 ├── 08_Tests/Concurrency/*.sql
 
-Phase 5: Benchmark (isolated schema perf)
-├── 07_Benchmarks/01_Create_PerfSchema.sql
-├── 07_Benchmarks/02_Generate_PerfData.sql
-├── 07_Benchmarks/03_Validate_PerfData.sql
-├── 07_Benchmarks/04_Benchmark_Queries.sql
-├── 07_Benchmarks/05_Benchmark_Run.sql
-└── 07_Benchmarks/99_Cleanup_PerfData.sql
+Phase 5: Benchmark (DB riêng FitLifeHub_Benchmark)
+├── 07_Benchmarks/01_Create_BenchDB.sql
+├── 07_Benchmarks/02_Generate_BenchData.sql
+├── 07_Benchmarks/03_Validate_BenchData.sql
+├── 07_Benchmarks/04_Benchmark_Index.sql
+├── 07_Benchmarks/05_Benchmark_Partition.sql
+├── 07_Benchmarks/06_Recheck_Anomaly.sql
+├── 07_Benchmarks/07_Benchmark_Maintenance.sql
+├── 07_Benchmarks/99_Drop_BenchDB.sql
+└── 07_Benchmarks/Run_Benchmark.ps1
 ```
 
 ### Lưu ý quan trọng
@@ -311,53 +314,41 @@ sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i tests/Performance/LoadTest_10
 
 ## ⚡ BENCHMARK HIỆU NĂNG
 
-### Dữ liệu benchmark (Schema `perf` - cô lập)
+Chi tiết kết quả và phân tích: [reports/Physical_Design/Physical_Design_Benchmark_Report.md](reports/Physical_Design/Physical_Design_Benchmark_Report.md).
 
-| Bảng | Target Rows | Mô tả |
-|------|-------------|-------|
-| `perf.CHECKIN` | 300,000 | Control (non-partitioned) |
-| `perf.CHECKIN_Partitioned` | 300,000 | Test partition elimination |
-| `perf.HOADON` | 70,000 | 12 CN × 13 tháng, Đã TT |
-| `perf.CHITIETBANHANG` | 140,000 | 2 dòng/HD |
-| `perf.HOIVIEN` | 1,000 | Lookup test |
-| `perf.SANPHAM` | 100 | JOIN cho CTBH |
-| `perf.TONKHO` | 1,200 | 12 CN × 100 SP |
+### Dữ liệu benchmark (DB riêng `FitLifeHub_Benchmark` - clone của `FitLifeHub`)
+
+Đo trên **16 bảng thật** với đúng index/partition của thiết kế; DB chính không bị đụng.
+
+| Bảng | Số dòng |
+|------|--------:|
+| `CHECKIN` (partition theo tháng) | 1,000,000 |
+| `CHECKIN_KhongPartition` (cùng dữ liệu, cùng index, không partition) | 1,000,000 |
+| `CHITIETBANHANG` | 240,000 |
+| `HOADON` | 120,000 |
+| `HOIVIEN` | 100,000 |
+| `DANGKYGOI` | 80,000 |
+| `LICHHENPT` | 78,546 |
 
 ### Chạy benchmark
 
-```bash
-# 1. Tạo schema perf + tables + Numbers (1M)
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/07_Benchmarks/01_Create_PerfSchema.sql
-
-# 2. Generate data (~2-5 phút)
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/07_Benchmarks/02_Generate_PerfData.sql
-
-# 3. Validate
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/07_Benchmarks/03_Validate_PerfData.sql
-
-# 4. Chạy benchmark queries (có STATISTICS IO/TIME/XML)
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/07_Benchmarks/05_Benchmark_Run.sql -o results/Benchmark_Results/Benchmark_Raw_$(date +%Y%m%d).txt
-
-# 5. Cleanup khi xong
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/07_Benchmarks/99_Cleanup_PerfData.sql
+```powershell
+cd sql\07_Benchmarks
+# Tạo DB benchmark + sinh dữ liệu + kiểm tra + đo (04, 05, 06) + bảo trì partition (07)
+powershell -ExecutionPolicy Bypass -File Run_Benchmark.ps1 -Setup -Maintenance
+# Xóa DB benchmark khi xong
+sqlcmd -S localhost -E -C -I -b -f 65001 -i 99_Drop_BenchDB.sql
 ```
 
-### 10 Benchmark Queries (BM-01..BM-10)
+| Nhóm | Nội dung | Kết quả chính |
+|------|----------|---------------|
+| BM-01..BM-11 | Có / không index (ALTER INDEX DISABLE đúng index cần đo) | Logical reads giảm 8x → 1.000x; phát hiện `IX_CHECKIN_ChuaRa` thiếu `TGRa` |
+| BP-01..BP-06 | Có / không partition CHECKIN | Partition elimination 1/14; điều kiện không sargable làm mất elimination |
+| M-01, M-02 | Bảo trì partition | TRUNCATE partition 0 ms / 63 KB log vs DELETE 1.021 ms / 52.913 KB; `PK_CHECKIN` không aligned chặn TRUNCATE/SWITCH |
+| AN-01, AN-02 | Đo lại 2 số bất thường cũ | 34.872 ms / 91.564 ms không tái hiện (đo lại 15 / 31 ms) |
 
-| BM | Mô tả | Key Metric |
-|----|-------|------------|
-| BM-01 | Tra cứu HV theo MaHV/SoDT/CCCD/MaThe | Index Seek < 1ms |
-| BM-02 | Kiểm tra quyền Check-in | Inline TVF < 50ms |
-| BM-03 | Lịch sử Check-in 1 tháng | Partition Elimination (1/14 partitions) |
-| BM-04 | Check-in theo CN | IX_CHECKIN_CNVao Seek |
-| BM-05 | Doanh thu theo CN/Tháng | Group By + Covering Index |
-| BM-06 | Lịch PT theo PT/CN | IX_LICHHENPT_PT Filtered |
-| BM-07 | Lịch sử công tác NV | IX_CONGTAC_NV_Ngay |
-| BM-08 | Hiệu suất PT / Hoa hồng | Inline TVF + Join |
-| BM-09 | Tồn kho / Cảnh báo thấp | IX_TONKHO_SoLuong (benchmark needed) |
-| BM-10 | Tra cứu HV theo SĐT | UK_HOIVIEN_SoDT Seek |
-
-**Evidence thu thập:** `results/Execution_Plans/*.sqlplan`, `results/Benchmark_Results/*.csv`, `results/Screenshots/*.png`
+**Evidence:** `results/Execution_Plans/*.sqlplan`, `results/Benchmark_Results/` (CSV, Summary, log), `results/Screenshots/*.png`.
+Bộ script cũ trên schema `perf` giữ tại `sql/07_Benchmarks/legacy_perf_schema/`.
 
 ---
 

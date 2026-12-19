@@ -37,13 +37,13 @@
 - Test dùng transaction rollback/dọn; nếu thấy dữ liệu test còn lại, kiểm tra HOADON/CHITIETBANHANG/DANGKYGOI/CHECKIN/LICHHENPT và dọn bằng transaction có kiểm soát (không xóa seed).
 - Xem exit code (`-b`): 0 = PASS; khác 0 = FAIL/Blocked, đọc lỗi.
 
-## 4. Benchmark (perf)
-1. `sql\07_Benchmarks\01_Create_PerfSchema.sql` — tạo schema `perf`, bảng, `perf.Numbers` 300k.
-2. `sql\07_Benchmarks\02_Generate_PerfData.sql` — sinh 300k CHECKIN (2 bảng), 70k HOADON, 140k CHITIETBANHANG, 1k HV, 100 SP, 1.200 TONKHO. Nếu timeout: chạy từng phần, kiểm tra `perf.Numbers`, giảm kích thước tạm, ghi rõ số dòng thực tế.
-3. `sql\07_Benchmarks\03_Validate_PerfData.sql` — số dòng/min-max/orphan/âm/partition.
-4. `sql\07_Benchmarks\04_Benchmark_Queries.sql` — query mẫu; bật Actual Execution Plan, `SET STATISTICS IO/TIME ON`, chạy nhiều lần, lưu CSV/log/sqlplan vào `results/Benchmark_Results/`.
-5. So sánh có/không Index, partitioned/non-partitioned, filter có/không thời gian; ghi số đo thật.
-6. `sql\07_Benchmarks\99_Cleanup_PerfData.sql` — drop schema perf (chỉ dữ liệu test).
+## 4. Benchmark (DB riêng FitLifeHub_Benchmark)
+1. `sql\07_Benchmarks\01_Create_BenchDB.sql` — clone FitLifeHub (BACKUP COPY_ONLY + RESTORE) thành FitLifeHub_Benchmark.
+2. `sql\07_Benchmarks\02_Generate_BenchData.sql` — sinh 1.000.000 CHECKIN, 120.000 HOADON, 240.000 CHITIETBANHANG, 100.000 HOIVIEN, 80.000 DANGKYGOI, 78.546 LICHHENPT + bảng `CHECKIN_KhongPartition` (~40 giây).
+3. `sql\07_Benchmarks\03_Validate_BenchData.sql` — số dòng, phân bố partition, constraint trusted, trùng lịch PT.
+4. `04_Benchmark_Index.sql`, `05_Benchmark_Partition.sql`, `06_Recheck_Anomaly.sql` — chạy bằng `Run_Benchmark.ps1` (xuất CSV/MD/.sqlplan vào `results/`) hoặc thủ công trong SSMS (Ctrl+M).
+5. `07_Benchmark_Maintenance.sql` — bảo trì partition (xóa dữ liệu tháng 01 trong DB benchmark; chạy cuối).
+6. `99_Drop_BenchDB.sql` — xóa DB benchmark. Trọn bộ: `powershell -ExecutionPolicy Bypass -File Run_Benchmark.ps1 -Setup -Maintenance`.
 
 ## 5. Xác minh/kết quả
 - Chạy `sql\03_Indexes_Partitions\05_VerifySchema.sql` (nếu dùng) và query metadata 16 bảng/PK/FK/CHECK/index/partition.
