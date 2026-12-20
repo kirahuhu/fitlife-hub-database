@@ -156,9 +156,10 @@ BEGIN TRY
     IF @MaCN_Cu3 IS NULL
         THROW 59990, N'Case 3: NV0003 không có công tác Chính hiện tại.', 1;
 
+    DECLARE @NgayBD DATE = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE));
     BEGIN TRY
         EXEC dbo.sp_DieuChuyenNV
-            @MaNV = @MaNV3, @MaCN_Moi = @MaCN_Cu3, @NgayBD = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE)), @LoaiPhanCong = N'Chính';
+            @MaNV = @MaNV3, @MaCN_Moi = @MaCN_Cu3, @NgayBD = @NgayBD, @LoaiPhanCong = N'Chính';
         THROW 59997, N'Case 3: Kỳ vọng lỗi 64005 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
@@ -195,9 +196,25 @@ BEGIN TRY
     END
     ELSE
     BEGIN
+    DECLARE @MaNV4 CHAR(10);
+    SELECT TOP 1 @MaNV4 = MaNV
+    FROM dbo.NHANVIEN nv
+    WHERE NOT EXISTS (
+        SELECT 1 FROM dbo.CONGTAC ct
+        WHERE ct.MaNV = nv.MaNV AND ct.LoaiPhanCong = N'Chính' AND ct.NgayKT IS NULL
+    );
+
+    IF @MaNV4 IS NULL
+    BEGIN
+        PRINT N'Case 4 SKIP: Tất cả NV đều có công tác Chính.';
+        ROLLBACK TRANSACTION;
+    END
+    ELSE
+    BEGIN
         BEGIN TRY
+            DECLARE @NgayBD2 DATE = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE));
             EXEC dbo.sp_DieuChuyenNV
-                @MaNV = @MaNV4, @MaCN_Moi = N'CN001', @NgayBD = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE)), @LoaiPhanCong = N'Chính';
+                @MaNV = @MaNV4, @MaCN_Moi = N'CN001', @NgayBD = @NgayBD2, @LoaiPhanCong = N'Chính';
             THROW 59997, N'Case 4: Kỳ vọng lỗi 64004 nhưng SP đã thành công.', 1;
         END TRY
         BEGIN CATCH
@@ -231,8 +248,9 @@ BEGIN TRY
     -- Thử chuyển sang CN002 với ngày bắt đầu TRƯỚC ngày kết thúc công tác cũ (ngay hiện tại)
     -- Công tác cũ NgayKT = NULL (vẫn hiệu lực), NgayBD mới = hôm nay -> trùng
     BEGIN TRY
-        EXEC dbo.sp_DieuChuyenNV
-            @MaNV = @MaNV5, @MaCN_Moi = N'CN002', @NgayBD = CAST(SYSDATETIME() AS DATE), @LoaiPhanCong = N'Chính';
+            DECLARE @NgayBD5 DATE = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE));
+            EXEC dbo.sp_DieuChuyenNV
+                @MaNV = @MaNV5, @MaCN_Moi = N'CN002', @NgayBD = @NgayBD5, @LoaiPhanCong = N'Chính';
         THROW 59997, N'Case 5: Kỳ vọng lỗi 64006 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
@@ -251,9 +269,10 @@ GO
 -- =====================================================================
 -- Case 6: LoaiPhanCong không hợp lệ -> 64001
 -- =====================================================================
-BEGIN TRY
-    EXEC dbo.sp_DieuChuyenNV
-        @MaNV = N'NV0001', @MaCN_Moi = N'CN002', @NgayBD = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE)), @LoaiPhanCong = N'Invalid';
+    BEGIN TRY
+            DECLARE @NgayBD6 DATE = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE));
+            EXEC dbo.sp_DieuChuyenNV
+                @MaNV = N'NV0001', @MaCN_Moi = N'CN002', @NgayBD = @NgayBD6, @LoaiPhanCong = N'Invalid';
     THROW 59997, N'Case 6: Kỳ vọng lỗi 64001 nhưng SP đã thành công.', 1;
 END TRY
 BEGIN CATCH
@@ -265,9 +284,10 @@ GO
 -- =====================================================================
 -- Case 7: NV không tồn tại -> 64002
 -- =====================================================================
-BEGIN TRY
-    EXEC dbo.sp_DieuChuyenNV
-        @MaNV = N'NV9999', @MaCN_Moi = N'CN001', @NgayBD = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE)), @LoaiPhanCong = N'Chính';
+    BEGIN TRY
+            DECLARE @NgayBD7 DATE = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE));
+            EXEC dbo.sp_DieuChuyenNV
+                @MaNV = N'NV9999', @MaCN_Moi = N'CN001', @NgayBD = @NgayBD7, @LoaiPhanCong = N'Chính';
     THROW 59997, N'Case 7: Kỳ vọng lỗi 64002 nhưng SP đã thành công.', 1;
 END TRY
 BEGIN CATCH
@@ -281,7 +301,7 @@ GO
 -- =====================================================================
 BEGIN TRY
     EXEC dbo.sp_DieuChuyenNV
-        @MaNV = N'NV0001', @MaCN_Moi = N'CN999', @NgayBD = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE)), @LoaiPhanCong = N'Chính';
+        @MaNV = N'NV0001', @MaCN_Moi = N'CN999', @NgayBD = @NgayBD, @LoaiPhanCong = N'Chính';
     THROW 59997, N'Case 8: Kỳ vọng lỗi 64003 nhưng SP đã thành công.', 1;
 END TRY
 BEGIN CATCH

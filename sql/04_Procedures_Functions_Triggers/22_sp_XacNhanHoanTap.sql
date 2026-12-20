@@ -109,26 +109,19 @@ BEGIN
         BEGIN
             IF @OwnsTransaction = 1
             BEGIN TRY ROLLBACK TRANSACTION; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
-            IF @OwnsTransaction = 1 AND @RollbackOk = 1
-            BEGIN THROW @ErrorNumber, @ErrorMessage, 1; RETURN; END
-            SET @ErrorMessage = @ErrorMessage + CASE WHEN @OwnsTransaction = 1 THEN N' (Rollback failed)' ELSE N' (Transaction doomed; caller must ROLLBACK)' END;
-            SET @ErrorMessage = LEFT(@ErrorMessage, 2048);
-            THROW 63010, @ErrorMessage, 1; RETURN;
+            IF @OwnsTransaction = 1 AND @RollbackOk = 0
+            BEGIN
+                SET @ErrorMessage = LEFT(@ErrorMessage + N' (Transaction doomed; caller must ROLLBACK)', 2048);
+                THROW 50001, @ErrorMessage, 1; RETURN;
+            END
         END
         ELSE IF @XactState = 1
         BEGIN
             IF @OwnsTransaction = 1
             BEGIN TRY ROLLBACK TRANSACTION; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
-            ELSE
-            BEGIN
-                -- Không có savepoint logic đơn giản
-                SET @ErrorMessage = LEFT(@ErrorMessage + N' (No savepoint; caller must handle)', 2048);
-                THROW 63010, @ErrorMessage, 1; RETURN;
-            END
-            IF @RollbackOk = 1
-            BEGIN THROW @ErrorNumber, @ErrorMessage, 1; RETURN; END
-            SET @ErrorMessage = LEFT(@ErrorMessage + N' (Rollback failed)', 2048);
-            THROW 63010, @ErrorMessage, 1; RETURN;
+            ELSE IF @SavepointCreated = 1
+            BEGIN TRY ROLLBACK TRANSACTION sp_XacNhanHoanTap_Savepoint; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
+            THROW;
         END
         ELSE IF @XactState = 0
         BEGIN THROW; END

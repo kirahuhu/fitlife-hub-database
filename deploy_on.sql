@@ -117,8 +117,7 @@ PRINT N'  [OK] sp_CheckOut.'
 PRINT N'  [7.4] Inline Table-Valued Functions...'
 :r sql/04_Procedures_Functions_Triggers/09_functions.sql
 PRINT N'  [OK] fn_KiemTraQuyenCheckIn, fn_LayChiNhanhTheoThoiDiem.'
-:r sql/04_Procedures_Functions_Triggers/15d_HangTV_Threshold_Config.sql
-PRINT N'  [OK] HangTV_Threshold config table + fn_GetHangTVByChiTieu (RB06).'
+GO
 
 -- 7.5 Triggers (core + Task 9)
 PRINT N'  [7.5] Triggers...'
@@ -128,8 +127,6 @@ PRINT N'  [OK] trg_LICHHENPT_KhongTrungLich (RB28 guard).'
 PRINT N'  [OK] trg_TONKHO_CanhBaoTonThap (RB16 - low stock alert).'
 :r sql/04_Procedures_Functions_Triggers/15c_trg_GOIDICHVU_GoiPT.sql
 PRINT N'  [OK] trg_GOIDICHVU_GoiPT (RB10 - PT 1-1 enforcement).'
-:r sql/04_Procedures_Functions_Triggers/12_trg_LICHHENPT_KhongTrungLich.sql
-PRINT N'  [OK] trg_LICHHENPT_KhongTrungLich (RB28 guard).'
 
 -- 7.6 Views
 PRINT N'  [7.6] Views...'
