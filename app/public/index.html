@@ -761,21 +761,199 @@
         <header class="page-header">
           <div>
             <h1 class="page-title">ĐẶT LỊCH PT &amp; BÁO CÁO</h1>
-            <p class="page-subtitle">Quản lý lịch tập huấn luyện viên cá nhân 1-1 và thống kê hoạt động kinh doanh</p>
+            <p class="page-subtitle">Quản lý lịch tập huấn luyện viên cá nhân 1-1 và thống kê doanh thu, hiệu suất PT</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnReloadPt" type="button" class="btn btn-secondary">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+              <span>Làm mới</span>
+            </button>
           </div>
         </header>
 
-        <div class="surface-card placeholder-card">
-          <div class="placeholder-badge">Đang phát triển</div>
-          <h2>Đặt lịch PT 1-1 &amp; Báo cáo doanh thu</h2>
-          <p class="muted">
-            Phân hệ này đang được hoàn thiện với các chức năng chính:
-          </p>
-          <ul class="roadmap-list">
-            <li>Đặt lịch tập cùng huấn luyện viên 1-1 theo chi nhánh và khung giờ mở cửa.</li>
-            <li>Tự động kiểm tra và ngăn chặn trùng lịch khi có nhiều yêu cầu đặt cùng lúc.</li>
-            <li>Báo cáo doanh thu theo chi nhánh, theo tháng và hiệu suất huấn luyện viên.</li>
-          </ul>
+        <div class="kpi-strip kpi-strip-3" aria-label="Tổng quan PT và báo cáo">
+          <div class="kpi-card">
+            <div class="kpi-label">LỊCH PT ĐANG ĐẶT</div>
+            <div id="kpiPtBookedCount" class="kpi-value text-accent">0</div>
+            <div class="kpi-sub">Trong 50 lịch hẹn gần nhất</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">TỔNG DOANH THU (BỘ LỌC)</div>
+            <div id="kpiReportRevenue" class="kpi-value text-primary">0 ₫</div>
+            <div id="kpiReportInvoices" class="kpi-sub">0 hóa đơn đã thanh toán</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">TỔNG HOA HỒNG PT</div>
+            <div id="kpiReportCommission" class="kpi-value">0 ₫</div>
+            <div id="kpiReportSessions" class="kpi-sub">0 buổi PT đã hoàn thành</div>
+          </div>
+        </div>
+
+        <div class="checkin-workspace-grid">
+          <div class="surface-card checkin-card">
+            <div class="block-head">
+              <h2 class="block-title">1. Đặt lịch tập PT 1-1</h2>
+            </div>
+
+            <form id="ptBookingForm" class="form-grid" novalidate>
+              <div class="field">
+                <label>Gói PT 1-1 của hội viên</label>
+                <div id="comboPtMaDKG" class="combo-root"></div>
+              </div>
+
+              <div class="field">
+                <label>Huấn luyện viên</label>
+                <div id="comboPtMaPT" class="combo-root"></div>
+              </div>
+
+              <div class="field">
+                <label>Chi nhánh diễn ra buổi tập</label>
+                <div id="comboPtMaCN" class="combo-root"></div>
+              </div>
+
+
+              <div class="field">
+                <label for="ptNgayGioTap">Ngày giờ tập</label>
+                <input id="ptNgayGioTap" type="datetime-local" style="color-scheme: dark;" required />
+              </div>
+              <div class="field">
+                <label for="ptThoiLuongPhut">Thời lượng (phút)</label>
+                <input id="ptThoiLuongPhut" type="number" min="15" step="15" value="60" required />
+              </div>
+
+
+              <div class="actions">
+                <button id="btnSubmitPtBooking" type="submit" class="btn btn-primary">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" />
+                    <line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                  <span>Đặt lịch PT</span>
+                </button>
+              </div>
+            </form>
+
+            <div id="ptResultBox" class="result-box hidden" role="status" aria-live="polite">
+              <div class="result-header">
+                <span id="ptResultTitle">Kết quả</span>
+                <span id="ptResultCode" class="code-pill"></span>
+              </div>
+              <p id="ptResultMessage" class="result-message"></p>
+            </div>
+          </div>
+
+          <div class="surface-card card-pad active-gym-card">
+            <div class="block-head">
+              <h2 class="block-title">2. Lịch hẹn PT gần đây</h2>
+              <div id="ptStatusChips" class="chip-list" role="group" aria-label="Lọc trạng thái lịch PT">
+                <button type="button" class="chip is-active" data-pt-status="">Tất cả</button>
+                <button type="button" class="chip" data-pt-status="Đã đặt">Đã đặt</button>
+                <button type="button" class="chip" data-pt-status="Đã hoàn thành">Hoàn thành</button>
+                <button type="button" class="chip" data-pt-status="Hủy">Hủy</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table compact-table" aria-label="Danh sách lịch hẹn PT">
+                <thead>
+                  <tr>
+                    <th>Mã LH</th>
+                    <th>Hội viên / Gói</th>
+                    <th>HLV / Chi nhánh</th>
+                    <th>Ngày giờ tập</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody id="ptBookingsBody">
+                  <tr>
+                    <td colspan="5" class="table-state">Đang tải lịch hẹn PT...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="toolbar-card">
+          <div class="form-grid form-grid-2">
+            <div class="field">
+              <label>Lọc chi nhánh báo cáo</label>
+              <div id="comboRepMaCN" class="combo-root"></div>
+            </div>
+            <div class="form-grid form-grid-2">
+              <div class="field">
+                <label for="repTuNgay">Từ ngày</label>
+                <input id="repTuNgay" type="date" value="2026-01-01" />
+              </div>
+              <div class="field">
+                <label for="repDenNgay">Đến ngày</label>
+                <input id="repDenNgay" type="date" value="2026-12-31" />
+              </div>
+            </div>
+          </div>
+          <div class="actions" style="margin-top: 12px;">
+            <button id="btnRunReports" type="button" class="btn btn-primary btn-sm">Lọc</button>
+          </div>
+        </div>
+
+        <div class="surface-card table-card">
+          <div class="table-card-head">
+            <h2 class="block-title">3. Báo cáo doanh thu theo chi nhánh &amp; tháng</h2>
+            <span id="revReportBadge" class="mini-count">0 dòng</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" aria-label="Báo cáo doanh thu theo chi nhánh và tháng">
+              <thead>
+                <tr>
+                  <th>Chi nhánh</th>
+                  <th class="num">Tháng / Năm</th>
+                  <th class="num">Số hóa đơn</th>
+                  <th class="num">Tổng giảm giá</th>
+                  <th class="num">Doanh thu</th>
+                </tr>
+              </thead>
+              <tbody id="revReportBody">
+                <tr>
+                  <td colspan="5" class="table-state">Đang tải báo cáo doanh thu...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="surface-card table-card">
+          <div class="table-card-head">
+            <h2 class="block-title">4. Hiệu suất &amp; Hoa hồng huấn luyện viên</h2>
+            <div class="segmented" role="group" aria-label="Chế độ xem hiệu suất PT">
+              <button id="btnPerfSummary" type="button" class="seg-btn is-active" data-mode="summary">Tổng hợp PT</button>
+              <button id="btnPerfByBranch" type="button" class="seg-btn" data-mode="byBranch">Theo chi nhánh công tác</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" aria-label="Báo cáo hiệu suất PT">
+              <thead id="perfReportHead">
+                <tr>
+                  <th>Mã PT</th>
+                  <th>Họ tên HLV</th>
+                  <th>Chuyên môn</th>
+                  <th class="num">Tỷ lệ HH</th>
+                  <th class="num">Số buổi hoàn thành</th>
+                  <th class="num">Điểm TB</th>
+                  <th class="num">Tổng hoa hồng</th>
+                </tr>
+              </thead>
+              <tbody id="perfReportBody">
+                <tr>
+                  <td colspan="7" class="table-state">Đang tải hiệu suất PT...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
     </main>

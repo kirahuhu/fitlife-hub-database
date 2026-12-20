@@ -1836,3 +1836,444 @@ loadInvoiceCatalog();
 loadInvoices();
 loadCheckInMeta();
 loadActiveCheckIns();
+/* ==================== TAB 4: LICH PT & BAO CAO (TASK 3 - KHOI) ==================== */
+const ptState = {
+    bookingStatusFilter: '',
+    perfMode: 'summary', // 'summary' | 'byBranch'
+    perfData: { summary: [], byBranch: [] },
+    reportBranchFilter: '',
+};
+
+const btnReloadPt = document.getElementById('btnReloadPt');
+const kpiPtBookedCount = document.getElementById('kpiPtBookedCount');
+const kpiReportRevenue = document.getElementById('kpiReportRevenue');
+const kpiReportInvoices = document.getElementById('kpiReportInvoices');
+const kpiReportCommission = document.getElementById('kpiReportCommission');
+const kpiReportSessions = document.getElementById('kpiReportSessions');
+
+const ptBookingForm = document.getElementById('ptBookingForm');
+const ptNgayGioTapInput = document.getElementById('ptNgayGioTap');
+const ptThoiLuongInput = document.getElementById('ptThoiLuongPhut');
+const btnSubmitPtBooking = document.getElementById('btnSubmitPtBooking');
+const ptResultBox = document.getElementById('ptResultBox');
+const ptResultTitle = document.getElementById('ptResultTitle');
+const ptResultCode = document.getElementById('ptResultCode');
+const ptResultMessage = document.getElementById('ptResultMessage');
+
+const ptStatusChips = document.getElementById('ptStatusChips');
+const ptBookingsBody = document.getElementById('ptBookingsBody');
+const repTuNgayInput = document.getElementById('repTuNgay');
+const repDenNgayInput = document.getElementById('repDenNgay');
+const btnRunReports = document.getElementById('btnRunReports');
+const revReportBadge = document.getElementById('revReportBadge');
+const revReportBody = document.getElementById('revReportBody');
+const btnPerfSummary = document.getElementById('btnPerfSummary');
+const btnPerfByBranch = document.getElementById('btnPerfByBranch');
+const perfReportHead = document.getElementById('perfReportHead');
+const perfReportBody = document.getElementById('perfReportBody');
+
+const comboPtMaDKG = new SearchableSelect(document.getElementById('comboPtMaDKG'), {
+    placeholder: 'Chọn gói PT 1-1...',
+    searchPlaceholder: 'Tìm mã DKG, tên hội viên hoặc SĐT...',
+});
+
+const comboPtMaPT = new SearchableSelect(document.getElementById('comboPtMaPT'), {
+    placeholder: 'Chọn huấn luyện viên...',
+    searchPlaceholder: 'Tìm tên, chuyên môn hoặc mã PT...',
+});
+
+const comboPtMaCN = new SearchableSelect(document.getElementById('comboPtMaCN'), {
+    placeholder: 'Chọn chi nhánh...',
+    searchPlaceholder: 'Tìm tên hoặc mã chi nhánh...',
+});
+
+const comboRepMaCN = new SearchableSelect(document.getElementById('comboRepMaCN'), {
+    placeholder: 'Tất cả chi nhánh',
+    searchPlaceholder: 'Tìm chi nhánh cần lọc...',
+    onChange: (val) => {
+        ptState.reportBranchFilter = val;
+        loadPtReports();
+    },
+});
+
+function formatPtDateTime(val) {
+    if (!val) return '—';
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return String(val);
+    return d.toLocaleString('vi-VN', {
+        timeZone: 'UTC',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
+function ptStatusBadgeClass(status) {
+    const s = String(status || '').toLowerCase();
+    if (s.includes('hoàn thành')) return 'status-badge status-active';
+    if (s.includes('đã đặt')) return 'status-badge status-paused';
+    return 'status-badge status-inactive';
+}
+
+function setDefaultPtDateTime() {
+    if (ptNgayGioTapInput.value) return;
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    const pad = (n) => String(n).padStart(2, '0');
+    ptNgayGioTapInput.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T10:00`;
+}
+
+function showPtResult({ ok, title, codeText, message }) {
+    ptResultBox.classList.remove('hidden', 'ok', 'error');
+    ptResultBox.classList.add(ok ? 'ok' : 'error');
+    ptResultTitle.textContent = title;
+    ptResultCode.textContent = codeText || '';
+    ptResultCode.classList.toggle('hidden', !codeText);
+    ptResultMessage.textContent = message;
+}
+
+async function loadPtMeta() {
+    try {
+        const { body } = await fetchJson('/api/pt/meta');
+        if (!body.ok) return;
+
+        const prevDKG = comboPtMaDKG.getValue();
+        const prevPT = comboPtMaPT.getValue();
+        const prevCN = comboPtMaCN.getValue();
+
+        comboPtMaDKG.setOptions(
+            (body.data.ptPackages || []).map((k) => ({
+                value: k.MaDKG,
+                label: `${k.HoTen} (${k.MaDKG})`,
+                triggerLabel: `${k.HoTen} — ${k.MaDKG} (Còn ${k.SoBuoiConLai ?? 0} buổi)`,
+                sub: `${k.TenGoi} · ${formatDate(k.NgayBD)} → ${formatDate(k.NgayHetHan)} · ${k.TrangThai}`,
+                badge: `${k.SoBuoiConLai ?? 0} buổi`,
+                badgeClass: k.TrangThai === 'Đang hoạt động' && Number(k.SoBuoiConLai) > 0 ? 'is-accent' : 'is-muted',
+                searchText: `${k.MaDKG} ${k.MaHV} ${k.HoTen} ${k.SoDT} ${k.TenGoi}`,
+            })),
+            prevDKG
+        );
+
+        comboPtMaPT.setOptions(
+            (body.data.trainers || []).map((t) => ({
+                value: t.MaPT,
+                label: t.HoTen,
+                triggerLabel: `${t.HoTen} (${t.MaPT})`,
+                sub: `${t.ChuyenMon} · Công tác: ${t.TenCNHienTai || t.MaCNHienTai || 'Chưa phân công'}`,
+                badge: t.MaCNHienTai || '—',
+                badgeClass: t.MaCNHienTai ? 'is-accent' : 'is-muted',
+                searchText: `${t.MaPT} ${t.HoTen} ${t.ChuyenMon} ${t.MaCNHienTai || ''} ${t.TenCNHienTai || ''}`,
+            })),
+            prevPT
+        );
+
+        const branches = body.data.branches || [];
+        comboPtMaCN.setOptions(
+            branches.map((b) => ({
+                value: b.MaCN,
+                label: b.TenCN,
+                triggerLabel: `${b.TenCN} (${b.GioMo}–${b.GioDong})`,
+                sub: `${b.MaCN} · Giờ mở cửa: ${b.GioMo}–${b.GioDong} · ${b.TrangThai}`,
+                badge: b.TrangThai === 'Đang hoạt động' ? 'Hoạt động' : b.TrangThai,
+                badgeClass: b.TrangThai === 'Đang hoạt động' ? 'is-accent' : 'is-muted',
+                searchText: `${b.MaCN} ${b.TenCN}`,
+            })),
+            prevCN
+        );
+
+        comboRepMaCN.setOptions(
+            [
+                {
+                    value: '',
+                    label: 'Tất cả chi nhánh',
+                    triggerLabel: 'Tất cả chi nhánh',
+                    sub: 'Toàn hệ thống FitLife Hub',
+                },
+                ...branches.map((b) => ({
+                    value: b.MaCN,
+                    label: b.TenCN,
+                    triggerLabel: b.TenCN,
+                    sub: `${b.MaCN} · ${b.TrangThai}`,
+                    searchText: `${b.MaCN} ${b.TenCN}`,
+                })),
+            ],
+            ptState.reportBranchFilter
+        );
+    } catch {
+    }
+}
+
+async function loadPtBookings() {
+    const params = new URLSearchParams();
+    if (ptState.bookingStatusFilter) params.set('trangThai', ptState.bookingStatusFilter);
+
+    try {
+        const { body } = await fetchJson(`/api/pt/bookings?${params.toString()}`);
+        if (!body.ok) return;
+
+        const list = body.data || [];
+        const bookedCount = list.filter((b) => b.TrangThai === 'Đã đặt').length;
+        kpiPtBookedCount.textContent = String(bookedCount);
+
+        if (!list.length) {
+            const tr = document.createElement('tr');
+            const td = createEl('td', 'table-state', 'Chưa có lịch hẹn PT nào phù hợp.');
+            td.colSpan = 5;
+            tr.append(td);
+            ptBookingsBody.replaceChildren(tr);
+            return;
+        }
+
+        const rows = list.map((b) => {
+            const tr = document.createElement('tr');
+
+            const tdId = document.createElement('td');
+            tdId.append(createEl('span', 'code-chip', b.MaLH));
+
+            const tdMember = document.createElement('td');
+            tdMember.append(
+                createEl('div', 'member-name-cell', b.HoTenHoiVien),
+                createEl('div', 'member-sub-cell', `${b.MaDKG} · Còn ${b.SoBuoiConLai ?? 0} buổi`)
+            );
+
+            const tdPt = document.createElement('td');
+            tdPt.append(
+                createEl('div', 'member-name-cell', b.TenPT),
+                createEl('div', 'member-sub-cell', `${b.TenCN || b.MaCN}`)
+            );
+
+            const tdTime = createEl('td', '', formatPtDateTime(b.NgayGioTap));
+
+            const tdStatus = document.createElement('td');
+            tdStatus.append(createEl('span', ptStatusBadgeClass(b.TrangThai), b.TrangThai));
+
+            tr.append(tdId, tdMember, tdPt, tdTime, tdStatus);
+            return tr;
+        });
+
+        ptBookingsBody.replaceChildren(...rows);
+    } catch {
+    }
+}
+
+async function loadPtReports() {
+    const params = new URLSearchParams();
+    if (ptState.reportBranchFilter) params.set('maCN', ptState.reportBranchFilter);
+    if (repTuNgayInput.value) params.set('tuNgay', repTuNgayInput.value);
+    if (repDenNgayInput.value) params.set('denNgay', repDenNgayInput.value);
+
+    try {
+        const [revRes, perfRes] = await Promise.all([
+            fetchJson(`/api/pt/reports/revenue?${params.toString()}`),
+            fetchJson(`/api/pt/reports/performance?${params.toString()}`),
+        ]);
+
+        if (revRes.body.ok) {
+            renderRevenueReport(revRes.body.data);
+        }
+        if (perfRes.body.ok) {
+            ptState.perfData = perfRes.body.data || { summary: [], byBranch: [] };
+            renderPerformanceReport();
+        }
+    } catch {
+    }
+}
+
+function renderRevenueReport({ items = [], summary = {} }) {
+    kpiReportRevenue.textContent = formatVnd(summary.tongDoanhThu || 0);
+    kpiReportInvoices.textContent = `${numFmt.format(Number(summary.tongHoaDon || 0))} hóa đơn đã thanh toán`;
+    revReportBadge.textContent = `${items.length} dòng`;
+
+    if (!items.length) {
+        const tr = document.createElement('tr');
+        const td = createEl('td', 'table-state', 'Không có dữ liệu doanh thu trong khoảng thời gian đã chọn.');
+        td.colSpan = 5;
+        tr.append(td);
+        revReportBody.replaceChildren(tr);
+        return;
+    }
+
+    const rows = items.map((r) => {
+        const tr = document.createElement('tr');
+        const tdCn = document.createElement('td');
+        tdCn.append(
+            createEl('div', 'member-name-cell', r.TenCN || r.MaCN),
+            createEl('div', 'member-sub-cell', r.MaCN)
+        );
+        const tdMonth = createEl('td', 'num', `${String(r.Thang).padStart(2, '0')}/${r.Nam}`);
+        const tdCount = createEl('td', 'num', numFmt.format(Number(r.SoHoaDon || 0)));
+        const tdDisc = createEl('td', 'num', formatVnd(r.TongGiamGia));
+        const tdRev = createEl('td', 'num text-primary', formatVnd(r.DoanhThu));
+        tr.append(tdCn, tdMonth, tdCount, tdDisc, tdRev);
+        return tr;
+    });
+
+    revReportBody.replaceChildren(...rows);
+}
+
+function renderPerformanceReport() {
+    const summaryList = ptState.perfData.summary || [];
+    const totalComm = summaryList.reduce((acc, r) => acc + Number(r.TongHoaHong || 0), 0);
+    const totalSessions = summaryList.reduce((acc, r) => acc + Number(r.SoBuoiHoanThanh || 0), 0);
+    kpiReportCommission.textContent = formatVnd(totalComm);
+    kpiReportSessions.textContent = `${numFmt.format(totalSessions)} buổi PT đã hoàn thành`;
+
+    const isSummary = ptState.perfMode === 'summary';
+    const list = isSummary ? summaryList : ptState.perfData.byBranch || [];
+
+    if (isSummary) {
+        perfReportHead.innerHTML = `
+      <tr>
+        <th>Mã PT</th>
+        <th>Họ tên HLV</th>
+        <th>Chuyên môn</th>
+        <th class="num">Tỷ lệ HH</th>
+        <th class="num">Số buổi hoàn thành</th>
+        <th class="num">Điểm TB</th>
+        <th class="num">Tổng hoa hồng</th>
+      </tr>
+    `;
+    } else {
+        perfReportHead.innerHTML = `
+      <tr>
+        <th>Mã PT</th>
+        <th>Họ tên HLV</th>
+        <th>Chi nhánh công tác lúc dạy</th>
+        <th class="num">Số buổi hoàn thành</th>
+        <th class="num">Điểm TB</th>
+        <th class="num">Hoa hồng tại CN</th>
+      </tr>
+    `;
+    }
+
+    const colSpan = isSummary ? 7 : 6;
+    if (!list.length) {
+        const tr = document.createElement('tr');
+        const td = createEl('td', 'table-state', 'Chưa có buổi tập PT hoàn thành trong khoảng thời gian này.');
+        td.colSpan = colSpan;
+        tr.append(td);
+        perfReportBody.replaceChildren(tr);
+        return;
+    }
+
+    const rows = list.map((r) => {
+        const tr = document.createElement('tr');
+        const tdId = document.createElement('td');
+        tdId.append(createEl('span', 'code-chip', r.MaPT));
+
+        const tdName = createEl('td', 'member-name-cell', r.TenPT);
+
+        if (isSummary) {
+            const tdSpec = createEl('td', '', r.ChuyenMon || '—');
+            const tdRate = createEl('td', 'num', `${r.TyLeHoaHong ?? 0}%`);
+            const tdCount = createEl('td', 'num', numFmt.format(Number(r.SoBuoiHoanThanh || 0)));
+            const tdAvg = createEl('td', 'num', r.DiemTB !== null && r.DiemTB !== undefined ? `${r.DiemTB} / 5` : '—');
+            const tdComm = createEl('td', 'num text-primary', formatVnd(r.TongHoaHong));
+            tr.append(tdId, tdName, tdSpec, tdRate, tdCount, tdAvg, tdComm);
+        } else {
+            const tdCn = document.createElement('td');
+            tdCn.append(
+                createEl('div', 'member-name-cell', r.TenCN_CongTac || r.MaCN_CongTac || 'Chưa xác định'),
+                createEl('div', 'member-sub-cell', r.MaCN_CongTac || '—')
+            );
+            const tdCount = createEl('td', 'num', numFmt.format(Number(r.SoBuoiHoanThanh || 0)));
+            const tdAvg = createEl('td', 'num', r.DiemTB !== null && r.DiemTB !== undefined ? `${r.DiemTB} / 5` : '—');
+            const tdComm = createEl('td', 'num text-primary', formatVnd(r.TongHoaHong));
+            tr.append(tdId, tdName, tdCn, tdCount, tdAvg, tdComm);
+        }
+        return tr;
+    });
+
+    perfReportBody.replaceChildren(...rows);
+}
+
+ptBookingForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    btnSubmitPtBooking.disabled = true;
+
+    try {
+        const { body } = await fetchJson('/api/pt/bookings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                maDKG: comboPtMaDKG.getValue(),
+                maPT: comboPtMaPT.getValue(),
+                maCN: comboPtMaCN.getValue(),
+                ngayGioTap: ptNgayGioTapInput.value,
+                thoiLuongPhut: Number(ptThoiLuongInput.value || 60),
+            }),
+        });
+
+        if (body.ok) {
+            showPtResult({
+                ok: true,
+                title: `Đặt lịch thành công (${body.data?.MaLH || ''})`,
+                codeText: 'Đã đặt',
+                message: `Đã đặt lịch PT ${body.data?.MaPT} tại ${body.data?.MaCN} lúc ${formatPtDateTime(body.data?.NgayGioTap)}.`,
+            });
+            await Promise.all([loadPtBookings(), loadPtMeta()]);
+            return;
+        }
+
+        const errCode = body.error?.sqlErrorNumber;
+        showPtResult({
+            ok: false,
+            title: 'Đặt lịch bị từ chối',
+            codeText: errCode ? `Mã ${errCode}` : '',
+            message: body.error?.message || 'Không thể đặt lịch PT.',
+        });
+    } catch (err) {
+        showPtResult({
+            ok: false,
+            title: 'Lỗi kết nối',
+            codeText: '',
+            message: err.message,
+        });
+    } finally {
+        btnSubmitPtBooking.disabled = false;
+    }
+});
+
+for (const chip of ptStatusChips.querySelectorAll('.chip')) {
+    chip.addEventListener('click', () => {
+        ptState.bookingStatusFilter = chip.dataset.ptStatus || '';
+        for (const c of ptStatusChips.querySelectorAll('.chip')) {
+            c.classList.toggle('is-active', c === chip);
+        }
+        loadPtBookings();
+    });
+}
+
+btnPerfSummary.addEventListener('click', () => {
+    ptState.perfMode = 'summary';
+    btnPerfSummary.classList.add('is-active');
+    btnPerfByBranch.classList.remove('is-active');
+    renderPerformanceReport();
+});
+
+btnPerfByBranch.addEventListener('click', () => {
+    ptState.perfMode = 'byBranch';
+    btnPerfByBranch.classList.add('is-active');
+    btnPerfSummary.classList.remove('is-active');
+    renderPerformanceReport();
+});
+
+btnRunReports.addEventListener('click', loadPtReports);
+btnReloadPt.addEventListener('click', () => {
+    loadPtMeta();
+    loadPtBookings();
+    loadPtReports();
+});
+
+document.getElementById('tab-btn-pt').addEventListener('click', () => {
+    loadPtMeta();
+    loadPtBookings();
+    loadPtReports();
+});
+
+setDefaultPtDateTime();
+loadPtMeta();
+loadPtBookings();
+loadPtReports();
