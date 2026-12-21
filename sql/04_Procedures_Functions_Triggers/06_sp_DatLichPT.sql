@@ -93,18 +93,18 @@ BEGIN
         WHERE k.MaDKG = @MaDKG;
 
         IF @@ROWCOUNT = 0
-            THROW 53001, N'Dang ky goi (MaDKG) không tồn tại.', 1;
+            THROW 53001, N'Đăng ký gói (MaDKG) không tồn tại.', 1;
 
         IF @TrangThaiDKG <> N'Đang hoạt động'
            OR @NgayBD > CAST(@NgayGioTap AS DATE)
            OR @NgayHetHan < CAST(@NgayGioTap AS DATE)  -- RB26: NgayBD <= ngày tập <= NgayHetHan
-            THROW 53002, N'Dang ky goi khong hop le hoac da het han tai thoi diem dat lich.', 1;
+            THROW 53002, N'Đăng ký gói không hợp lệ hoặc đã hết hạn tại thời điểm đặt lịch.', 1;
 
         IF @LoaiGoi <> N'PT 1-1'
-            THROW 53003, N'Goi dich vu khong phai PT 1-1.', 1;
+            THROW 53003, N'Gói dịch vụ không phải PT 1-1.', 1;
 
         IF @SoBuoiConLai IS NULL OR @SoBuoiConLai <= 0
-            THROW 53004, N'Hang phai PT 1-1 khong con buoi dat lich.', 1;
+            THROW 53004, N'Gói PT 1-1 không còn buổi đặt lịch.', 1;
 
         IF NOT EXISTS (SELECT 1 FROM dbo.HLV WHERE MaNV = @MaPT)
             THROW 53005, N'NV huấn luyện (MaPT) không tồn tại.', 1;
@@ -125,7 +125,7 @@ BEGIN
            OR CAST(@NgayGioTap AS TIME) > @GioDong
            OR CAST(@EndTap AS DATE) <> CAST(@NgayGioTap AS DATE)
            OR CAST(@EndTap AS TIME) > @GioDong
-            THROW 53007, N'Thoi diem dat lich ngoai gio hoat dong cua chi nhanh.', 1;
+            THROW 53007, N'Thời điểm đặt lịch ngoài giờ hoạt động của chi nhánh.', 1;
 
         -- RB27: tại ngày tập, PT phải có dòng CONGTAC ở đúng chi nhánh của lịch hẹn
         --       (NgayBD <= ngày tập và (NgayKT IS NULL hoặc ngày tập <= NgayKT)).
@@ -147,7 +147,7 @@ BEGIN
               AND l.NgayGioTap < @EndTap
               AND @NgayGioTap < DATEADD(MINUTE, @ThoiLuongPhut, l.NgayGioTap)
         )
-            THROW 53008, N'Lich PT bi chong lan voi lich da dat.', 1;
+            THROW 53008, N'Lịch PT bị chồng lấn với lịch đã đặt.', 1;
 
         INSERT INTO dbo.LICHHENPT (MaLH, MaDKG, MaPT, MaCN, NgayGioTap, TrangThai, DiemDanhGia)
         SELECT
