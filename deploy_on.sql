@@ -126,7 +126,7 @@ PRINT N'  [OK] trg_LICHHENPT_KhongTrungLich (RB28 guard).'
 :r sql/04_Procedures_Functions_Triggers/15b_trg_TONKHO_CanhBaoTonThap.sql
 PRINT N'  [OK] trg_TONKHO_CanhBaoTonThap (RB16 - low stock alert).'
 :r sql/04_Procedures_Functions_Triggers/15c_trg_GOIDICHVU_GoiPT.sql
-PRINT N'  [OK] trg_GOIDICHVU_GoiPT (RB10 - PT 1-1 enforcement).'
+PRINT N'  [OK] trg_GOIDICHVU_GoiPT + trg_GOIPT_ChiGoiPT (RB10 - PT 1-1 enforcement).'
 
 -- 7.6 Views
 PRINT N'  [7.6] Views...'
@@ -203,7 +203,7 @@ PRINT N'  Partition: CHECKIN (PF_CheckIn_ByMonth, 13 boundaries, 14 partitions)'
 PRINT N'  Seed Data: 583 rows (11 reference tables)'
 PRINT N'  SPs: 5 core + 3 Task 9 = 8 total'
 PRINT N'  Functions: 3 inline TVF (fn_KiemTraQuyenCheckIn, fn_LayChiNhanhTheoThoiDiem, fn_GetHangTVByChiTieu)'
-PRINT N'  Triggers: 4 (trg_LICHHENPT_KhongTrungLich, trg_TONKHO_CanhBaoTonThap, trg_GOIDICHVU_GoiPT, trg_HOADON_ThanhToan - optional)'
+PRINT N'  Triggers: 4 (trg_LICHHENPT_KhongTrungLich, trg_TONKHO_CanhBaoTonThap, trg_GOIDICHVU_GoiPT, trg_GOIPT_ChiGoiPT)'
 PRINT N'  Views: 4'
 PRINT N'  Sequences: 3 (Seq_MaHD, Seq_MaDKG, Seq_MaLH)'
 PRINT N'  TVP: 1 (TTp_ChiTietHoaDon)'

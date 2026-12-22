@@ -226,7 +226,7 @@ BEGIN TRY
         THROW 59013, N'B7d FAIL: vẫn đặt được lịch PT sau ngày hết hạn.', 1;
     END TRY
     BEGIN CATCH
-        IF ERROR_NUMBER() NOT IN (53002, 53010) OR ERROR_MESSAGE() NOT LIKE N'%het han%' THROW;
+        IF ERROR_NUMBER() <> 53002 THROW;  -- chỉ so mã lỗi, không so câu thông báo (câu có thể đổi)
         PRINT N'B7d PASS: đặt lịch sau ngày hết hạn bị từ chối (53002).';
     END CATCH;
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;

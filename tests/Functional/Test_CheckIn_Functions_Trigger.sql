@@ -51,6 +51,16 @@ BEGIN TRY
     DECLARE @NgayBD DATE = CAST(SYSDATETIME() AS DATE);
     DECLARE @MaDKG CHAR(10) = N'DG' + RIGHT(N'00000000' + CONVERT(NVARCHAR(10), NEXT VALUE FOR dbo.Seq_MaDKG, 0), 8);
 
+    -- Mốc thời gian tương đối theo ngày chạy test (không ghi cứng ngày).
+    DECLARE @D DATETIME2 = CAST(@NgayBD AS DATETIME2);
+    DECLARE @T0900 DATETIME2 = DATEADD(HOUR, 9, @D);
+    DECLARE @T0930 DATETIME2 = DATEADD(MINUTE, 9 * 60 + 30, @D);
+    DECLARE @T1000 DATETIME2 = DATEADD(HOUR, 10, @D);
+    DECLARE @T1800 DATETIME2 = DATEADD(HOUR, 18, @D);
+    DECLARE @T1830 DATETIME2 = DATEADD(MINUTE, 18 * 60 + 30, @D);
+    DECLARE @TVaoHV2 DATETIME2 = DATEADD(HOUR, 10, DATEADD(DAY, 9, @D));  -- check-in mở của HV0002
+    DECLARE @TRaHV2 DATETIME2 = DATEADD(HOUR, 10, DATEADD(DAY, 8, @D));   -- TGRa < TGVao
+
     INSERT INTO dbo.DANGKYGOI
         (MaDKG, MaHV, MaGoi, MaHD, NgayBD, NgayHetHan, SoBuoiConLai, GiaBan, TrangThai)
     VALUES
@@ -58,43 +68,43 @@ BEGIN TRY
 
     DECLARE @MaLH CHAR(10) = N'LH' + RIGHT(N'00000000' + CONVERT(NVARCHAR(10), NEXT VALUE FOR dbo.Seq_MaLH, 0), 8);
     INSERT INTO dbo.LICHHENPT (MaLH, MaDKG, MaPT, MaCN, NgayGioTap, TrangThai, DiemDanhGia)
-    VALUES (@MaLH, @MaDKG, N'NV0001', N'CN001', '2026-12-20T18:00:00', N'Đã đặt', NULL);
+    VALUES (@MaLH, @MaDKG, N'NV0001', N'CN001', @T1800, N'Đã đặt', NULL);
 
     INSERT INTO dbo.CHECKIN (MaHV, MaCN, TGVao, TGRa, CuaKiemSoat)
-    VALUES (N'HV0002', N'CN001', '2026-12-31T10:00:00', NULL, N'CUATEST');
+    VALUES (N'HV0002', N'CN001', @TVaoHV2, NULL, N'CUATEST');
 
     -- Case 1: Function quyền check-in.
     DECLARE @Right1 BIT, @MaDKG1 CHAR(10), @LyDo1 NVARCHAR(200);
     SELECT @Right1 = HasRight, @MaDKG1 = MaDKG, @LyDo1 = LyDo
-    FROM dbo.fn_KiemTraQuyenCheckIn(N'HV0001', N'CN001', '2026-12-20T09:00:00');
+    FROM dbo.fn_KiemTraQuyenCheckIn(N'HV0001', N'CN001', @T0900);
     IF @Right1 <> 1 OR @MaDKG1 <> @MaDKG
         THROW 59991, N'Case 1: fn_KiemTraQuyenCheckIn không thấy gói đang hoạt động.', 1;
 
     DECLARE @Right2 BIT;
-    SELECT @Right2 = HasRight FROM dbo.fn_KiemTraQuyenCheckIn(N'HV9999', N'CN001', '2026-12-20T09:00:00');
+    SELECT @Right2 = HasRight FROM dbo.fn_KiemTraQuyenCheckIn(N'HV9999', N'CN001', @T0900);
     IF @Right2 <> 0
         THROW 59992, N'Case 1: hội viên không có gói vẫn được trả có quyền.', 1;
 
     -- Case 3: Check-in hợp lệ + check-out.
     EXEC dbo.sp_CheckIn
         @MaHV = N'HV0001', @MaCN = N'CN001',
-        @TGVao = '2026-12-20T09:00:00', @CuaKiemSoat = N'CUATEST1';
+        @TGVao = @T0900, @CuaKiemSoat = N'CUATEST1';
 
     IF NOT EXISTS (
         SELECT 1 FROM dbo.CHECKIN
         WHERE MaHV = N'HV0001' AND MaCN = N'CN001'
-          AND TGVao = '2026-12-20T09:00:00' AND TGRa IS NULL
+          AND TGVao = @T0900 AND TGRa IS NULL
     )
         THROW 59993, N'Case 3: CHECKIN chưa được tạo.', 1;
 
     EXEC dbo.sp_CheckOut
         @MaHV = N'HV0001', @MaCN = N'CN001',
-        @TGRa = '2026-12-20T09:30:00';
+        @TGRa = @T0930;
 
     IF NOT EXISTS (
         SELECT 1 FROM dbo.CHECKIN
-        WHERE MaHV = N'HV0001' AND TGVao = '2026-12-20T09:00:00'
-          AND TGRa = '2026-12-20T09:30:00'
+        WHERE MaHV = N'HV0001' AND TGVao = @T0900
+          AND TGRa = @T0930
     )
         THROW 59994, N'Case 3: CHECKOUT không cập nhật TGRa.', 1;
 
@@ -102,13 +112,13 @@ BEGIN TRY
     BEGIN TRY
         EXEC dbo.sp_CheckOut
             @MaHV = N'HV0002', @MaCN = N'CN001',
-            @TGRa = '2026-12-30T10:00:00';
+            @TGRa = @TRaHV2;
         THROW 59997, N'Case 7: kỳ vọng lỗi nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
         IF ERROR_NUMBER() <> 55002 THROW;
         IF EXISTS (SELECT 1 FROM dbo.CHECKIN
-                  WHERE MaHV = N'HV0002' AND TGVao = '2026-12-31T10:00:00' AND TGRa IS NOT NULL)
+                  WHERE MaHV = N'HV0002' AND TGVao = @TVaoHV2 AND TGRa IS NOT NULL)
             THROW 59998, N'Case 7: CHECKIN bị cập nhật dù TGRa < TGVao.', 1;
     END CATCH;
 
@@ -118,7 +128,7 @@ BEGIN TRY
     BEGIN TRY
         INSERT INTO dbo.LICHHENPT (MaLH, MaDKG, MaPT, MaCN, NgayGioTap, TrangThai, DiemDanhGia)
         VALUES (N'LH00000099', @MaDKG, N'NV0001', N'CN001',
-                '2026-12-20T18:30:00', N'Đã đặt', NULL);
+                @T1830, N'Đã đặt', NULL);
         THROW 59997, N'Case 8: kỳ vọng lỗi nhưng trigger không chặn.', 1;
     END TRY
     BEGIN CATCH
@@ -136,7 +146,7 @@ BEGIN TRY
     BEGIN TRY
         EXEC dbo.sp_CheckIn
             @MaHV = N'HV9999', @MaCN = N'CN001',
-            @TGVao = '2026-12-20T10:00:00', @CuaKiemSoat = N'CUATEST4';
+            @TGVao = @T1000, @CuaKiemSoat = N'CUATEST4';
         THROW 59997, N'Case 4: kỳ vọng lỗi nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
@@ -160,13 +170,18 @@ GO
 -- Batch 2: Case 4 (transaction ngoài + lỗi 54001) và Case 5/6
 --          (không transaction ngoài, SP tự rollback).
 -- =====================================================================
+DECLARE @D2 DATETIME2 = CAST(CAST(SYSDATETIME() AS DATE) AS DATETIME2);
+DECLARE @T1000b DATETIME2 = DATEADD(HOUR, 10, @D2);
+DECLARE @T1100 DATETIME2 = DATEADD(HOUR, 11, @D2);
+DECLARE @T1130 DATETIME2 = DATEADD(MINUTE, 11 * 60 + 30, @D2);
+
 BEGIN TRANSACTION;
 BEGIN TRY
     DECLARE @BeforeCK2 INT = (SELECT COUNT(*) FROM dbo.CHECKIN);
     BEGIN TRY
         EXEC dbo.sp_CheckIn
             @MaHV = N'HV9999', @MaCN = N'CN001',
-            @TGVao = '2026-12-20T10:00:00', @CuaKiemSoat = N'CUATEST4';
+            @TGVao = @T1000b, @CuaKiemSoat = N'CUATEST4';
         THROW 59997, N'Case 4: kỳ vọng lỗi nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
@@ -189,7 +204,7 @@ BEGIN TRY
     BEGIN TRY
         EXEC dbo.sp_CheckIn
             @MaHV = N'HV9999', @MaCN = N'CN001',
-            @TGVao = '2026-12-20T11:00:00', @CuaKiemSoat = N'CUATEST5';
+            @TGVao = @T1100, @CuaKiemSoat = N'CUATEST5';
         THROW 59997, N'Case 5: kỳ vọng lỗi nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
@@ -203,7 +218,7 @@ BEGIN TRY
     BEGIN TRY
         EXEC dbo.sp_CheckOut
             @MaHV = N'HV9999', @MaCN = N'CN001',
-            @TGRa = '2026-12-20T11:30:00';
+            @TGRa = @T1130;
         THROW 59997, N'Case 6: kỳ vọng lỗi nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
