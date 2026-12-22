@@ -30,10 +30,6 @@ BEGIN
     DECLARE @InOuterTran BIT = CASE WHEN @@TRANCOUNT > 0 THEN 1 ELSE 0 END,
             @OwnsTransaction BIT = 0,
             @SavepointCreated BIT = 0,
-            @RollbackOk BIT = 0,
-            @ErrorNumber INT,
-            @ErrorMessage NVARCHAR(2048),
-            @XactState INT,
             @TrangThaiCu NVARCHAR(20),
             @MaDKG CHAR(10),
             @MaPT CHAR(10),
@@ -100,30 +96,16 @@ BEGIN
         SELECT @MaLH AS MaLH, @MaDKG AS MaDKG, @SoBuoiConLaiMoi AS SoBuoiConLaiMoi, @DiemDanhGia AS DiemDanhGia;
     END TRY
     BEGIN CATCH
-        SET @ErrorNumber = ERROR_NUMBER();
-        SET @ErrorMessage = ERROR_MESSAGE();
-        SET @XactState = XACT_STATE();
-        SET @RollbackOk = 0;
+        -- SP tự mở transaction -> rollback toàn bộ.
+        -- Chạy trong transaction ngoài -> chỉ quay về savepoint nếu transaction còn dùng được;
+        -- nếu transaction ngoài đã doomed (XACT_STATE = -1) thì để caller ROLLBACK.
+        IF @OwnsTransaction = 1 AND @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        ELSE IF @SavepointCreated = 1 AND XACT_STATE() = 1
+            ROLLBACK TRANSACTION sp_XacNhanHoanTap_Savepoint;
 
-        IF @XactState = -1
-        BEGIN
-            IF @OwnsTransaction = 1
-            BEGIN TRY ROLLBACK TRANSACTION; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
-            IF @OwnsTransaction = 1 AND @RollbackOk = 0
-            BEGIN
-                SET @ErrorMessage = LEFT(@ErrorMessage + N' (Transaction doomed; caller must ROLLBACK)', 2048);
-                RAISERROR(@ErrorMessage, 16, 1); RETURN;
-            END
-        END
-        ELSE IF @XactState = 1
-        BEGIN
-            IF @OwnsTransaction = 1
-            BEGIN TRY ROLLBACK TRANSACTION; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
-            ELSE IF @SavepointCreated = 1
-            BEGIN TRY ROLLBACK TRANSACTION sp_XacNhanHoanTap_Savepoint; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
-        END
-
-        RAISERROR(@ErrorMessage, 16, 1);
+        -- Ném lại lỗi gốc, giữ nguyên mã (63001..63004, lỗi ràng buộc, lỗi trigger...).
+        THROW;
     END CATCH;
 END;
 GO

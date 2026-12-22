@@ -61,10 +61,14 @@ BEGIN TRY
         (@MaDKGExp, N'HV0001', N'GV008', @MaHD, '2020-01-01', '2020-01-02', 12, @Gia008, N'Đang hoạt động'),
         (@MaDKGNonPT, N'HV0001', N'GV001', @MaHD, @NgayBD, DATEADD(MONTH, 30, @NgayBD), NULL, @Gia001, N'Đang hoạt động');
 
-    DECLARE @Lot1 DATETIME2 = '2026-12-20T18:00:00';
-    DECLARE @Lot2 DATETIME2 = '2026-12-20T18:30:00';
-    DECLARE @LotOtherPT DATETIME2 = '2026-12-20T18:00:00';
-    DECLARE @LotOutside DATETIME2 = '2026-12-20T23:00:00';
+    -- Ngày tập tính tương đối (hôm nay + 3) để test không hết hạn theo thời gian.
+    DECLARE @NgayTap DATETIME2 = CAST(DATEADD(DAY, 3, @NgayBD) AS DATETIME2);
+    DECLARE @Lot1 DATETIME2 = DATEADD(HOUR, 18, @NgayTap);              -- 18:00
+    DECLARE @Lot2 DATETIME2 = DATEADD(MINUTE, 18 * 60 + 30, @NgayTap);  -- 18:30
+    DECLARE @LotOtherPT DATETIME2 = @Lot1;                              -- 18:00, PT khác
+    DECLARE @LotOutside DATETIME2 = DATEADD(HOUR, 23, @NgayTap);        -- 23:00
+    DECLARE @Lot3b DATETIME2 = DATEADD(HOUR, 10, @NgayTap);             -- 10:00
+    DECLARE @Lot3c DATETIME2 = DATEADD(MINUTE, 21 * 60 + 30, @NgayTap); -- 21:30
 
     -- Case 1: Đặt lịch hợp lệ cho NV0001.
     BEGIN TRY
@@ -124,7 +128,7 @@ BEGIN TRY
     BEGIN TRY
         EXEC dbo.sp_DatLichPT
             @MaDKG = @MaDKG1, @MaPT = N'NV0002', @MaCN = N'CN001',
-            @NgayGioTap = '2026-12-20T10:00:00', @ThoiLuongPhut = 60;
+            @NgayGioTap = @Lot3b, @ThoiLuongPhut = 60;
         THROW 59997, N'Case 3b: kỳ vọng lỗi 53012 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
@@ -138,7 +142,7 @@ BEGIN TRY
     BEGIN TRY
         EXEC dbo.sp_DatLichPT
             @MaDKG = @MaDKG1, @MaPT = N'NV0001', @MaCN = N'CN001',
-            @NgayGioTap = '2026-12-20T21:30:00', @ThoiLuongPhut = 60;
+            @NgayGioTap = @Lot3c, @ThoiLuongPhut = 60;
         THROW 59997, N'Case 3c: kỳ vọng lỗi 53007 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
@@ -214,11 +218,12 @@ BEGIN TRY
          (SELECT GiaTien FROM dbo.GOIDICHVU WHERE MaGoi = N'GV008'), N'Đang hoạt động');
 
     DECLARE @BeforeLH2 INT = (SELECT COUNT(*) FROM dbo.LICHHENPT);
+    DECLARE @Lot7 DATETIME2 = DATEADD(HOUR, 10, CAST(DATEADD(DAY, 4, CAST(SYSDATETIME() AS DATE)) AS DATETIME2));
 
     BEGIN TRY
         EXEC dbo.sp_DatLichPT
             @MaDKG = @MaDKGExp2, @MaPT = N'NV0001', @MaCN = N'CN001',
-            @NgayGioTap = '2026-12-21T10:00:00', @ThoiLuongPhut = 60;
+            @NgayGioTap = @Lot7, @ThoiLuongPhut = 60;
         THROW 59997, N'Case 7: kỳ vọng lỗi nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH

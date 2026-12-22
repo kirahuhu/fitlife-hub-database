@@ -19,11 +19,15 @@ IF OBJECT_ID(N'tempdb..#Baseline') IS NOT NULL DROP TABLE #Baseline;
 CREATE TABLE #Baseline
 (
     CT INT NOT NULL,
-    QL INT NOT NULL
+    QL INT NOT NULL,
+    CTMo INT NOT NULL,      -- số dòng công tác đang mở (NgayKT NULL)
+    QLSum INT NULL          -- checksum (MaNV, MaCN) của QUANLYCN
 );
-INSERT INTO #Baseline (CT, QL)
+INSERT INTO #Baseline (CT, QL, CTMo, QLSum)
 SELECT (SELECT COUNT(*) FROM dbo.CONGTAC),
-       (SELECT COUNT(*) FROM dbo.QUANLYCN);
+       (SELECT COUNT(*) FROM dbo.QUANLYCN),
+       (SELECT COUNT(*) FROM dbo.CONGTAC WHERE NgayKT IS NULL),
+       (SELECT CHECKSUM_AGG(CHECKSUM(MaNV, MaCN)) FROM dbo.QUANLYCN);
 GO
 
 -- =====================================================================
@@ -219,31 +223,39 @@ GO
 -- =====================================================================
 -- Case 5: RB38 - Trùng lịch 'Chính' của cùng NV -> 64006
 -- =====================================================================
+-- Tình huống: NV0001 đang Chính tại CN001 (NgayKT NULL) và đã có sẵn một phân công 'Chính'
+-- khác tại CN003 trong khoảng [hôm nay + 10, hôm nay + 20] (đã lên lịch trước).
+-- Điều chuyển NV0001 sang CN002 từ ngày mai -> khoảng mới [ngày mai, NULL) giao với
+-- [hôm nay + 10, hôm nay + 20] -> RB38 bị vi phạm -> 64006.
 BEGIN TRANSACTION;
 BEGIN TRY
-    DECLARE @MaNV5 CHAR(10) = N'NV0004'; -- NV có công tác Chính tại CN001
-    DECLARE @MaCN_Cu5 CHAR(5);
-    SELECT @MaCN_Cu5 = MaCN
-    FROM dbo.CONGTAC
-    WHERE MaNV = @MaNV5 AND NgayKT IS NULL AND LoaiPhanCong = N'Chính';
+    DECLARE @MaNV5 CHAR(10) = N'NV0001';
+    DECLARE @Nay5 DATE = CAST(SYSDATETIME() AS DATE);
 
-    IF @MaCN_Cu5 IS NULL
-        THROW 59990, N'Case 5: NV0004 không có công tác Chính hiện tại.', 1;
+    IF NOT EXISTS (SELECT 1 FROM dbo.CONGTAC
+                   WHERE MaNV = @MaNV5 AND NgayKT IS NULL AND LoaiPhanCong = N'Chính')
+        THROW 59990, N'Case 5: NV0001 không có công tác Chính hiện tại.', 1;
 
-    -- Thử chuyển sang CN002 với ngày bắt đầu TRƯỚC ngày kết thúc công tác cũ (ngay hiện tại)
-    -- Công tác cũ NgayKT = NULL (vẫn hiệu lực), NgayBD mới = hôm nay -> trùng
+    INSERT INTO dbo.CONGTAC (MaNV, MaCN, NgayBD, NgayKT, LoaiPhanCong)
+    VALUES (@MaNV5, N'CN003', DATEADD(DAY, 10, @Nay5), DATEADD(DAY, 20, @Nay5), N'Chính');
+
     BEGIN TRY
-            DECLARE @NgayBD5 DATE = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE));
-            EXEC dbo.sp_DieuChuyenNV
-                @MaNV = @MaNV5, @MaCN_Moi = N'CN002', @NgayBD = @NgayBD5, @LoaiPhanCong = N'Chính';
+        DECLARE @NgayBD5 DATE = DATEADD(DAY, 1, @Nay5);
+        EXEC dbo.sp_DieuChuyenNV
+            @MaNV = @MaNV5, @MaCN_Moi = N'CN002', @NgayBD = @NgayBD5, @LoaiPhanCong = N'Chính';
         THROW 59997, N'Case 5: Kỳ vọng lỗi 64006 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
         IF ERROR_NUMBER() <> 64006 THROW;
     END CATCH;
 
+    -- SP chạy trong transaction ngoài: lỗi phải được rollback về savepoint, dòng Chính cũ vẫn mở.
+    IF NOT EXISTS (SELECT 1 FROM dbo.CONGTAC
+                   WHERE MaNV = @MaNV5 AND MaCN = N'CN001' AND LoaiPhanCong = N'Chính' AND NgayKT IS NULL)
+        THROW 59998, N'Case 5: Dòng Chính cũ bị thay đổi dù SP báo lỗi.', 1;
+
     ROLLBACK TRANSACTION;
-    PRINT N'Case 5 PASS: Trùng lịch Chính -> 64006.';
+    PRINT N'Case 5 PASS: Phân công Chính mới chồng lấn phân công Chính khác -> 64006 (RB38).';
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
@@ -284,9 +296,10 @@ GO
 -- =====================================================================
 -- Case 8: CN mới không tồn tại -> 64003
 -- =====================================================================
+DECLARE @NgayBD8 DATE = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE));
 BEGIN TRY
     EXEC dbo.sp_DieuChuyenNV
-        @MaNV = N'NV0001', @MaCN_Moi = N'CN999', @NgayBD = @NgayBD, @LoaiPhanCong = N'Chính';
+        @MaNV = N'NV0001', @MaCN_Moi = N'CN999', @NgayBD = @NgayBD8, @LoaiPhanCong = N'Chính';
     THROW 59997, N'Case 8: Kỳ vọng lỗi 64003 nhưng SP đã thành công.', 1;
 END TRY
 BEGIN CATCH
@@ -355,8 +368,13 @@ BEGIN TRY
         THROW;
     END CATCH
 
-    -- Dọn dọn CONGTAC test
-    DELETE FROM dbo.CONGTAC WHERE MaNV = @MaNV10 AND MaCN = N'CN001' AND NgayKT IS NULL;
+    -- Dọn CONGTAC test: xóa dòng mới và mở lại dòng Chính cũ (SP đã ghi NgayKT = @NgayBD10 - 1),
+    -- trả QUANLYCN về chi nhánh cũ nếu NV là quản lý.
+    DELETE FROM dbo.CONGTAC WHERE MaNV = @MaNV10 AND MaCN = @MaCN_Moi10 AND NgayBD = @NgayBD10;
+    UPDATE dbo.CONGTAC SET NgayKT = NULL
+    WHERE MaNV = @MaNV10 AND MaCN = @MaCN_Cu10 AND LoaiPhanCong = N'Chính'
+      AND NgayKT = DATEADD(DAY, -1, @NgayBD10);
+    UPDATE dbo.QUANLYCN SET MaCN = @MaCN_Cu10 WHERE MaNV = @MaNV10 AND MaCN = @MaCN_Moi10;
     PRINT N'Case 10 PASS: Không transaction ngoài + điều chuyển hợp lệ -> SP tự commit, @@TRANCOUNT=0/XACT_STATE=0.';
 END TRY
 BEGIN CATCH
@@ -366,10 +384,31 @@ END CATCH;
 GO
 
 -- =====================================================================
+-- Case 11: NgayBD mới không sau NgayBD công tác Chính hiện tại -> 64008 (RB37)
+--          (NV0001 Chính tại CN001 từ 2024-02-07; chuyển với NgayBD = 2024-01-01
+--           sẽ làm dòng cũ có NgayKT < NgayBD.)
+-- =====================================================================
+DECLARE @NgayBD11 DATE = '2024-01-01';
+BEGIN TRY
+    EXEC dbo.sp_DieuChuyenNV
+        @MaNV = N'NV0001', @MaCN_Moi = N'CN002', @NgayBD = @NgayBD11, @LoaiPhanCong = N'Chính';
+    THROW 59997, N'Case 11: Kỳ vọng lỗi 64008 nhưng SP đã thành công.', 1;
+END TRY
+BEGIN CATCH
+    IF ERROR_NUMBER() <> 64008 THROW;
+    IF @@TRANCOUNT <> 0
+        THROW 59998, N'Case 11: SP để lại transaction mở sau lỗi.', 1;
+    PRINT N'Case 11 PASS: NgayBD mới trước NgayBD công tác cũ -> 64008, không để lại transaction.';
+END CATCH;
+GO
+
+-- =====================================================================
 -- Kiểm tra cuối: baseline
 -- =====================================================================
 IF (SELECT COUNT(*) FROM dbo.CONGTAC) <> (SELECT CT FROM #Baseline)
    OR (SELECT COUNT(*) FROM dbo.QUANLYCN) <> (SELECT QL FROM #Baseline)
+   OR (SELECT COUNT(*) FROM dbo.CONGTAC WHERE NgayKT IS NULL) <> (SELECT CTMo FROM #Baseline)
+   OR (SELECT CHECKSUM_AGG(CHECKSUM(MaNV, MaCN)) FROM dbo.QUANLYCN) <> (SELECT QLSum FROM #Baseline)
     THROW 59999, N'Kết quả: dữ liệu không trở về baseline sau test.', 1;
 
 PRINT N'FINAL PASS: Test sp_DieuChuyenNV đã chạy; dữ liệu về baseline.';

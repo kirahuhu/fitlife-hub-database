@@ -213,7 +213,7 @@ BEGIN TRY
         THROW 59997, N'Case 3: Kỳ vọng lỗi 63001 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
-        IF ERROR_NUMBER() <> 50000 THROW;
+        IF ERROR_NUMBER() <> 63001 THROW;
         IF (SELECT TrangThai FROM dbo.LICHHENPT WHERE MaLH = @MaLH3) <> N'Đã đặt'
             THROW 59998, N'Case 3: Trạng thái bị thay đổi dù lỗi.', 1;
     END CATCH;
@@ -256,7 +256,7 @@ BEGIN TRY
         THROW 59997, N'Case 4: Kỳ vọng lỗi 63001 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
-        IF ERROR_NUMBER() <> 50000 THROW;
+        IF ERROR_NUMBER() <> 63001 THROW;
         IF (SELECT TrangThai FROM dbo.LICHHENPT WHERE MaLH = @MaLH4) <> N'Đã đặt'
             THROW 59998, N'Case 4: Trạng thái bị thay đổi dù lỗi.', 1;
     END CATCH;
@@ -278,7 +278,7 @@ BEGIN TRY
     THROW 59997, N'Case 5: Kỳ vọng lỗi 63002 nhưng SP đã thành công.', 1;
 END TRY
 BEGIN CATCH
-    IF ERROR_NUMBER() <> 50000 THROW;
+    IF ERROR_NUMBER() <> 63002 THROW;
     PRINT N'Case 5 PASS: Lịch không tồn tại -> 63002.';
 END CATCH;
 GO
@@ -316,7 +316,7 @@ BEGIN TRY
         THROW 59997, N'Case 6: Kỳ vọng lỗi 63003 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
-        IF ERROR_NUMBER() <> 50000 THROW;
+        IF ERROR_NUMBER() <> 63003 THROW;
         IF (SELECT TrangThai FROM dbo.LICHHENPT WHERE MaLH = @MaLH6) <> N'Đã hoàn thành'
             THROW 59998, N'Case 6: Trạng thái bị thay đổi dù lỗi.', 1;
     END CATCH;
@@ -413,6 +413,66 @@ BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
     THROW;
 END CATCH;
+GO
+
+-- =====================================================================
+-- Case 9: Lỗi làm transaction doomed (trigger THROW) khi không có transaction ngoài
+--         -> SP phải ném lại đúng lỗi gốc cho caller, không được "nuốt" lỗi.
+--         (Dùng trigger tạm trg_TEST_TuChoiHoanTap, xóa ngay sau case.)
+-- =====================================================================
+IF OBJECT_ID(N'dbo.trg_TEST_TuChoiHoanTap', N'TR') IS NOT NULL DROP TRIGGER dbo.trg_TEST_TuChoiHoanTap;
+GO
+CREATE TRIGGER dbo.trg_TEST_TuChoiHoanTap ON dbo.LICHHENPT AFTER UPDATE
+AS
+BEGIN
+    IF EXISTS (SELECT 1 FROM inserted WHERE TrangThai = N'Đã hoàn thành')
+        THROW 59123, N'Trigger test từ chối xác nhận hoàn tập.', 1;
+END;
+GO
+BEGIN TRY
+    DECLARE @MaDKG CHAR(10);
+    SELECT TOP 1 @MaDKG = MaDKG
+    FROM dbo.DANGKYGOI
+    WHERE MaHV = N'HV0001'
+      AND MaGoi IN (SELECT MaGoi FROM dbo.GOIPT)
+      AND TrangThai = N'Đang hoạt động'
+      AND NgayHetHan > CAST(SYSDATETIME() AS DATE);
+
+    DECLARE @Lot9 DATETIME2 = DATEADD(HOUR, 17, CAST(DATEADD(DAY, 8, CAST(SYSDATETIME() AS DATE)) AS DATETIME2));
+    DECLARE @KQ9 TABLE (MaLH CHAR(10), MaDKG CHAR(10), MaPT CHAR(10), MaCN CHAR(5), NgayGioTap DATETIME2, TrangThai NVARCHAR(20));
+    INSERT INTO @KQ9
+    EXEC dbo.sp_DatLichPT
+        @MaDKG = @MaDKG, @MaPT = N'NV0001', @MaCN = N'CN001',
+        @NgayGioTap = @Lot9, @ThoiLuongPhut = 60;
+    DECLARE @MaLH9 CHAR(10) = (SELECT MaLH FROM @KQ9);
+    DECLARE @SoBuoiTruoc9 INT = (SELECT SoBuoiConLai FROM dbo.DANGKYGOI WHERE MaDKG = @MaDKG);
+    DECLARE @Loi9 INT = 0;
+
+    BEGIN TRY
+        EXEC dbo.sp_XacNhanHoanTap @MaLH = @MaLH9, @DiemDanhGia = 5;
+    END TRY
+    BEGIN CATCH
+        SET @Loi9 = ERROR_NUMBER();
+    END CATCH;
+
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+
+    IF @Loi9 <> 59123
+        THROW 59997, N'Case 9: SP không ném lại lỗi gốc (59123) khi transaction doomed.', 1;
+    IF (SELECT TrangThai FROM dbo.LICHHENPT WHERE MaLH = @MaLH9) <> N'Đã đặt'
+       OR (SELECT SoBuoiConLai FROM dbo.DANGKYGOI WHERE MaDKG = @MaDKG) <> @SoBuoiTruoc9
+        THROW 59998, N'Case 9: Dữ liệu bị thay đổi dù SP báo lỗi.', 1;
+
+    DELETE FROM dbo.LICHHENPT WHERE MaLH = @MaLH9;
+    PRINT N'Case 9 PASS: Transaction doomed -> SP ném lại lỗi gốc 59123, dữ liệu không đổi.';
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    DROP TRIGGER IF EXISTS dbo.trg_TEST_TuChoiHoanTap;
+    THROW;
+END CATCH;
+GO
+DROP TRIGGER IF EXISTS dbo.trg_TEST_TuChoiHoanTap;
 GO
 
 -- =====================================================================

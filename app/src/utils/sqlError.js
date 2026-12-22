@@ -12,8 +12,9 @@ function parseSqlError(err) {
   const procName = err?.procName || info.procName || null;
   const lineNumber = err?.lineNumber ?? info.lineNumber ?? null;
 
-  // Loi nghiep vu 5xxxx do SP/Trigger THROW
-  if (typeof sqlErrorNumber === 'number' && sqlErrorNumber >= 50000 && sqlErrorNumber <= 59999) {
+  // Loi nghiep vu 50000-69999 do SP/Trigger THROW
+  // (5xxxx: SP/trigger cot loi; 6xxxx: trigger 16, sp_HuyLichPT, sp_XacNhanHoanTap, sp_DieuChuyenNV, RB10)
+  if (typeof sqlErrorNumber === 'number' && sqlErrorNumber >= 50000 && sqlErrorNumber <= 69999) {
     return {
       httpStatus: CONFLICT_SQL_CODES.has(sqlErrorNumber) ? 409 : 400,
       payload: {
