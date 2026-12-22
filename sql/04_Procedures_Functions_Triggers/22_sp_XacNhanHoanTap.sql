@@ -112,7 +112,7 @@ BEGIN
             IF @OwnsTransaction = 1 AND @RollbackOk = 0
             BEGIN
                 SET @ErrorMessage = LEFT(@ErrorMessage + N' (Transaction doomed; caller must ROLLBACK)', 2048);
-                THROW 50001, @ErrorMessage, 1; RETURN;
+                RAISERROR(@ErrorMessage, 16, 1); RETURN;
             END
         END
         ELSE IF @XactState = 1
@@ -121,10 +121,9 @@ BEGIN
             BEGIN TRY ROLLBACK TRANSACTION; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
             ELSE IF @SavepointCreated = 1
             BEGIN TRY ROLLBACK TRANSACTION sp_XacNhanHoanTap_Savepoint; SET @RollbackOk = 1; END TRY BEGIN CATCH SET @RollbackOk = 0; END CATCH;
-            THROW;
         END
-        ELSE IF @XactState = 0
-        BEGIN THROW; END
+
+        RAISERROR(@ErrorMessage, 16, 1);
     END CATCH;
 END;
 GO

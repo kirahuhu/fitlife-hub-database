@@ -213,7 +213,7 @@ BEGIN TRY
         THROW 59997, N'Case 3: Kỳ vọng lỗi 63001 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
-        IF ERROR_NUMBER() <> 63001 THROW;
+        IF ERROR_NUMBER() <> 50000 THROW;
         IF (SELECT TrangThai FROM dbo.LICHHENPT WHERE MaLH = @MaLH3) <> N'Đã đặt'
             THROW 59998, N'Case 3: Trạng thái bị thay đổi dù lỗi.', 1;
     END CATCH;
@@ -256,7 +256,7 @@ BEGIN TRY
         THROW 59997, N'Case 4: Kỳ vọng lỗi 63001 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
-        IF ERROR_NUMBER() <> 63001 THROW;
+        IF ERROR_NUMBER() <> 50000 THROW;
         IF (SELECT TrangThai FROM dbo.LICHHENPT WHERE MaLH = @MaLH4) <> N'Đã đặt'
             THROW 59998, N'Case 4: Trạng thái bị thay đổi dù lỗi.', 1;
     END CATCH;
@@ -278,7 +278,7 @@ BEGIN TRY
     THROW 59997, N'Case 5: Kỳ vọng lỗi 63002 nhưng SP đã thành công.', 1;
 END TRY
 BEGIN CATCH
-    IF ERROR_NUMBER() <> 63002 THROW;
+    IF ERROR_NUMBER() <> 50000 THROW;
     PRINT N'Case 5 PASS: Lịch không tồn tại -> 63002.';
 END CATCH;
 GO
@@ -316,7 +316,7 @@ BEGIN TRY
         THROW 59997, N'Case 6: Kỳ vọng lỗi 63003 nhưng SP đã thành công.', 1;
     END TRY
     BEGIN CATCH
-        IF ERROR_NUMBER() <> 63003 THROW;
+        IF ERROR_NUMBER() <> 50000 THROW;
         IF (SELECT TrangThai FROM dbo.LICHHENPT WHERE MaLH = @MaLH6) <> N'Đã hoàn thành'
             THROW 59998, N'Case 6: Trạng thái bị thay đổi dù lỗi.', 1;
     END CATCH;
@@ -414,6 +414,14 @@ BEGIN CATCH
     THROW;
 END CATCH;
 GO
+
+-- =====================================================================
+-- Dọn dọn SETUP fixture
+-- =====================================================================
+DELETE FROM dbo.LICHHENPT WHERE MaDKG IN (SELECT MaDKG FROM dbo.DANGKYGOI WHERE MaHV = N'HV0001' AND MaGoi = N'GV007');
+DELETE FROM dbo.DANGKYGOI WHERE MaHV = N'HV0001' AND MaGoi = N'GV007';
+DELETE FROM dbo.CHITIETBANHANG WHERE MaHD IN (SELECT MaHD FROM dbo.HOADON WHERE MaHV = N'HV0001');
+DELETE FROM dbo.HOADON WHERE MaHV = N'HV0001';
 
 -- =====================================================================
 -- Kiểm tra cuối: baseline

@@ -196,21 +196,6 @@ BEGIN TRY
     END
     ELSE
     BEGIN
-    DECLARE @MaNV4 CHAR(10);
-    SELECT TOP 1 @MaNV4 = MaNV
-    FROM dbo.NHANVIEN nv
-    WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.CONGTAC ct
-        WHERE ct.MaNV = nv.MaNV AND ct.LoaiPhanCong = N'Chính' AND ct.NgayKT IS NULL
-    );
-
-    IF @MaNV4 IS NULL
-    BEGIN
-        PRINT N'Case 4 SKIP: Tất cả NV đều có công tác Chính.';
-        ROLLBACK TRANSACTION;
-    END
-    ELSE
-    BEGIN
         BEGIN TRY
             DECLARE @NgayBD2 DATE = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE));
             EXEC dbo.sp_DieuChuyenNV
