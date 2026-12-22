@@ -4,11 +4,11 @@
 --          kích hoạt gói dịch vụ (tạo DANGKYGOI), cập nhật Loyalty/chi tiêu.
 -- Database: FitLifeHub (SQL Server 2022)
 -- Phạm vi: Chỉ thanh toán/lưu trữ chính. Không tự đổi trạng thái khi đã hủy.
---          HangTV không cập nhật trong SP vì tài liệu chưa có ngưỡng chính thức;
---          xem Decision_Log. Điểm: 1 điểm / 100.000 VNĐ, làm tròn xuống.
+--          HangTV KHÔNG tự động cập nhật (chờ nhóm xác nhận ngưỡng chính thức).
 -- Trạng thái: ĐÃ DEPLOY (xem reports/Final_Report/Bugfix_Report.md).
 -- Sửa 2026-12-17: NgayHetHan = NgayBD + ThoiHan NGÀY (trước đây cộng nhầm THÁNG);
 --                 bổ sung RB24 (nối tiếp gói cùng loại còn hạn).
+-- Sửa 2026-12-19: BỎ cập nhật HangTV (chờ nhóm xác nhận ngưỡng chính thức).
 -- =====================================================================
 -- Input:
 --   @MaHD CHAR(10), @HinhThucTT NVARCHAR(20), @SoTienNhan DECIMAL(15,0) = NULL
@@ -201,12 +201,14 @@ BEGIN
         IF @@ROWCOUNT = 0
             THROW 52007, N'Cập nhật hóa đơn thất bại (trạng thái đã thay đổi).', 1;
 
-        -- Loyalty: 1 điểm / 100.000 VNĐ (làm tròn xuống); không đổi HangTV.
+        -- Loyalty: 1 điểm / 100.000 VNĐ (làm tròn xuống); cập nhật điểm và chi tiêu.
+        -- HangTV KHÔNG tự động cập nhật (chờ nhóm xác nhận ngưỡng chính thức).
         SET @SoDiem = CAST(@TongTien / 100000 AS INT);
-        UPDATE dbo.HOIVIEN
-        SET DiemLoyalty = DiemLoyalty + @SoDiem,
-            ChiTieuNam = ChiTieuNam + @TongTien
-        WHERE MaHV = @MaHV;
+        UPDATE hv
+        SET hv.DiemLoyalty = hv.DiemLoyalty + @SoDiem,
+            hv.ChiTieuNam = hv.ChiTieuNam + @TongTien
+        FROM dbo.HOIVIEN hv
+        WHERE hv.MaHV = @MaHV;
 
         IF @OwnsTransaction = 1
         BEGIN
