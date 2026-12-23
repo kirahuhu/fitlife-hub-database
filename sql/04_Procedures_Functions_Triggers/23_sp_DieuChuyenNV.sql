@@ -8,10 +8,16 @@
 -- Input: @MaNV CHAR(10), @MaCN_Moi CHAR(5), @NgayBD DATE, @LoaiPhanCong NVARCHAR(20)
 -- Output: Result set (MaNV, MaCN_Cu, MaCN_Moi, NgayKT_Cu, NgayBD_Moi, LoaiPhanCong)
 -- Logic:
---   1. Kết thúc công tác cũ tại CN cũ (UPDATE NgayKT = @NgayBD - 1 WHERE NgayKT IS NULL)
---   2. Thêm dòng CONGTAC mới tại CN mới
---   3. Cập nhật QUANLYCN nếu là quản lý CN
---   4. Kiểm tra RB38: Phân công 'Chính' không trùng [NgayBD, NgayKT]
+--   'Chính' (điều chuyển):
+--     1. Kiểm tra RB37 (64008), RB38: 'Chính' không trùng [NgayBD, NgayKT] (64006);
+--        kết thúc công tác 'Chính' cũ (NgayKT = @NgayBD - 1)
+--     2. Thêm dòng CONGTAC 'Chính' mới tại CN mới
+--     3. Cập nhật QUANLYCN nếu là quản lý CN
+--   'Kiêm nhiệm' (quyết định D2 của nhóm, 23/12/2026):
+--     - Chỉ thêm dòng CONGTAC 'Kiêm nhiệm'; dòng 'Chính' và QUANLYCN giữ nguyên
+--       (RB38 cho phép kiêm nhiệm trùng thời gian với phân công chính).
+--     - Không kiêm nhiệm tại chi nhánh nhân viên đang làm 'Chính' (64005).
+--     - Kết quả trả NgayKT_Cu = NULL vì không kết thúc dòng nào.
 -- =====================================================================
 
 USE FitLifeHub;
@@ -71,45 +77,53 @@ BEGIN
             THROW 64004, N'Nhân viên không có công tác ''Chính'' hiện tại để chuyển.', 1;
 
         IF @MaCN_Cu = @MaCN_Moi
+        BEGIN
+            IF @LoaiPhanCong = N'Kiêm nhiệm'
+                THROW 64005, N'Không phân công kiêm nhiệm tại chi nhánh nhân viên đang làm Chính.', 1;
             THROW 64005, N'Chi nhánh mới trùng chi nhánh hiện tại.', 1;
+        END
 
-        -- RB37: dòng cũ được ghi NgayKT = @NgayBD - 1, nên @NgayBD phải sau NgayBD của công tác cũ
-        --       (nếu không, dòng cũ sẽ có NgayKT < NgayBD).
-        SET @NgayKT_Cu = DATEADD(DAY, -1, @NgayBD);
-        IF EXISTS (
-            SELECT 1
-            FROM dbo.CONGTAC
-            WHERE MaNV = @MaNV AND MaCN = @MaCN_Cu
-              AND LoaiPhanCong = N'Chính' AND NgayKT IS NULL
-              AND NgayBD > @NgayKT_Cu
-        )
-            THROW 64008, N'Ngày bắt đầu mới phải sau ngày bắt đầu của công tác ''Chính'' hiện tại.', 1;
+        -- Kiêm nhiệm (D2): bỏ qua bước 1, dòng 'Chính' giữ nguyên.
+        IF @LoaiPhanCong = N'Chính'
+        BEGIN
+            -- RB37: dòng cũ được ghi NgayKT = @NgayBD - 1, nên @NgayBD phải sau NgayBD của công tác cũ
+            --       (nếu không, dòng cũ sẽ có NgayKT < NgayBD).
+            SET @NgayKT_Cu = DATEADD(DAY, -1, @NgayBD);
+            IF EXISTS (
+                SELECT 1
+                FROM dbo.CONGTAC
+                WHERE MaNV = @MaNV AND MaCN = @MaCN_Cu
+                  AND LoaiPhanCong = N'Chính' AND NgayKT IS NULL
+                  AND NgayBD > @NgayKT_Cu
+            )
+                THROW 64008, N'Ngày bắt đầu mới phải sau ngày bắt đầu của công tác ''Chính'' hiện tại.', 1;
 
-        -- RB38: khoảng mới [@NgayBD, NULL) không được giao với bất kỳ dòng 'Chính' nào khác của NV
-        --       (NgayKT = NULL xem như đến hiện tại). Loại trừ dòng 'Chính' hiện tại vì nó sẽ được
-        --       kết thúc tại @NgayBD - 1. Dòng 'Kiêm nhiệm' được phép trùng nên không kiểm tra.
-        IF @LoaiPhanCong = N'Chính' AND EXISTS (
-            SELECT 1
-            FROM dbo.CONGTAC
+            -- RB38: khoảng mới [@NgayBD, NULL) không được giao với bất kỳ dòng 'Chính' nào khác của NV
+            --       (NgayKT = NULL xem như đến hiện tại). Loại trừ dòng 'Chính' hiện tại vì nó sẽ được
+            --       kết thúc tại @NgayBD - 1.
+            IF EXISTS (
+                SELECT 1
+                FROM dbo.CONGTAC
+                WHERE MaNV = @MaNV
+                  AND LoaiPhanCong = N'Chính'
+                  AND NOT (MaCN = @MaCN_Cu AND NgayKT IS NULL)
+                  AND (NgayKT IS NULL OR NgayKT >= @NgayBD)
+            )
+                THROW 64006, N'RB38: Phân công ''Chính'' mới bị chồng lấn với một phân công ''Chính'' khác của nhân viên.', 1;
+
+            -- 1. Kết thúc công tác 'Chính' cũ
+            UPDATE dbo.CONGTAC
+            SET NgayKT = @NgayKT_Cu
             WHERE MaNV = @MaNV
+              AND MaCN = @MaCN_Cu
               AND LoaiPhanCong = N'Chính'
-              AND NOT (MaCN = @MaCN_Cu AND NgayKT IS NULL)
-              AND (NgayKT IS NULL OR NgayKT >= @NgayBD)
-        )
-            THROW 64006, N'RB38: Phân công ''Chính'' mới bị chồng lấn với một phân công ''Chính'' khác của nhân viên.', 1;
+              AND NgayKT IS NULL;
 
-        -- 1. Kết thúc công tác 'Chính' cũ
-        UPDATE dbo.CONGTAC
-        SET NgayKT = @NgayKT_Cu
-        WHERE MaNV = @MaNV
-          AND MaCN = @MaCN_Cu
-          AND LoaiPhanCong = N'Chính'
-          AND NgayKT IS NULL;
+            IF @@ROWCOUNT = 0
+                THROW 64007, N'Không tìm thấy công tác ''Chính'' để kết thúc.', 1;
+        END
 
-        IF @@ROWCOUNT = 0
-            THROW 64007, N'Không tìm thấy công tác ''Chính'' để kết thúc.', 1;
-
-        -- 2. Thêm công tác mới
+        -- 2. Thêm công tác mới ('Chính' hoặc 'Kiêm nhiệm')
         INSERT INTO dbo.CONGTAC (MaNV, MaCN, NgayBD, NgayKT, LoaiPhanCong)
         VALUES (@MaNV, @MaCN_Moi, @NgayBD, NULL, @LoaiPhanCong);
 

@@ -29,7 +29,7 @@ CREATE TABLE #S6 (CaseId VARCHAR(10) PRIMARY KEY, MaHD CHAR(10));
 
 -- Điểm/chi tiêu ban đầu của HV0003 để so sánh ở 6.6
 IF OBJECT_ID('tempdb..#S6Base') IS NOT NULL DROP TABLE #S6Base;
-SELECT MaHV, DiemLoyalty, ChiTieuNam INTO #S6Base FROM dbo.HOIVIEN WHERE MaHV = N'HV0003';
+SELECT MaHV, HangTV, DiemLoyalty, ChiTieuNam INTO #S6Base FROM dbo.HOIVIEN WHERE MaHV = N'HV0003';
 GO
 
 -- =====================================================================
@@ -177,10 +177,11 @@ GO
 -- =====================================================================
 -- 6.6 Kiểm tra Loyalty & ChiTieuNam sau thanh toán (RB05, RB06)
 -- Expected: DiemTang = Σ FLOOR(TongTien / 100000) các HĐ đã TT trong script;
---           ChiTieuTang = Σ TongTien; HangTV không đổi
+--           ChiTieuTang = Σ TongTien; HangTV = hạng theo ngưỡng của ChiTieuNam mới
 -- =====================================================================
 SELECT
-    hv.MaHV, hv.HoTen, hv.HangTV,
+    hv.MaHV, hv.HoTen, b.HangTV AS HangTVBanDau, hv.HangTV,
+    (SELECT HangTV FROM dbo.fn_GetHangTVByChiTieu(hv.ChiTieuNam)) AS HangTVKyVong,
     b.DiemLoyalty AS DiemBanDau, hv.DiemLoyalty AS DiemHienTai,
     hv.DiemLoyalty - b.DiemLoyalty AS DiemTang,
     x.DiemKyVong,
@@ -220,7 +221,7 @@ GO
 -- 3. Verify RB18: HinhThucTT ∈ {Tiền mặt, VNPay, Thẻ} (6.4b -> 52003)
 -- 4. Verify RB19: TrangThai 'Chờ thanh toán' -> 'Đã thanh toán', không ngược
 -- 5. Verify RB05: 1 điểm / 100,000 VNĐ, floor, không cộng trùng (6.5, 6.6)
--- 6. Verify RB06: ChiTieuNam cộng dồn TongTien, HangTV KHÔNG đổi (thiếu ngưỡng)
+-- 6. Verify RB06: ChiTieuNam cộng dồn TongTien, HangTV = HangTVKyVong (ngưỡng D1)
 -- 7. Verify RB20: DonGia giữ giá tại thời điểm bán (6.7)
 -- 8. Verify RB23: Tạo DKG cho mỗi MaGoi, PT 1-1 có SoBuoiConLai = SoBuoiPT (6.1)
 -- 9. Verify RB10: GOIPT chỉ cho PT 1-1

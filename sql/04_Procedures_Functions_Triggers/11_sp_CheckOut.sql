@@ -52,10 +52,12 @@ BEGIN
             SET @SavepointCreated = 1;
         END
 
+        -- Tìm theo hội viên qua IX_CHECKIN_HV, không quét IX_CHECKIN_ChuaRa (khóa MaCN)
+        -- vì index đó chứa lượt đang mở của hội viên khác -> chờ khóa khi tải cao.
         SELECT TOP (1)
             @MaCheckIn = c.MaCheckIn,
             @TGVao = c.TGVao
-        FROM dbo.CHECKIN c
+        FROM dbo.CHECKIN c WITH (INDEX (IX_CHECKIN_HV))
         WHERE c.MaHV = @MaHV
           AND (@MaCN IS NULL OR c.MaCN = @MaCN)
           AND c.TGRa IS NULL
@@ -67,9 +69,11 @@ BEGIN
         IF @TGRa < @TGVao
             THROW 55002, N'TGRa không được nhỏ hơn TGVao.', 1;
 
+        -- Lọc thêm TGVao: PK (MaCheckIn, TGVao) aligned -> chỉ seek đúng 1 partition.
         UPDATE dbo.CHECKIN
         SET TGRa = @TGRa
         WHERE MaCheckIn = @MaCheckIn
+          AND TGVao = @TGVao
           AND TGRa IS NULL;
 
         SET @SoDong = @@ROWCOUNT;

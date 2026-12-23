@@ -136,7 +136,10 @@ SELECT 'HB' + RIGHT('00000000' + CAST(n AS VARCHAR(8)), 8),
        'MB' + RIGHT('0000000000' + CAST(n AS VARCHAR(10)), 10),
        CASE WHEN n % 10 < 6 THEN 'Silver' WHEN n % 10 < 9 THEN 'Gold' ELSE 'Platinum' END,
        (n * 13) % 5000,
-       CAST((n % 200) * 100000 AS DECIMAL(15,0))
+       -- ChiTieuNam khớp ngưỡng hạng đã chốt (RB06), giữ tỉ lệ 60/30/10
+       CAST(CASE WHEN n % 10 < 6 THEN (n % 50) * 100000
+                 WHEN n % 10 < 9 THEN 5000000 + (n % 150) * 100000
+                 ELSE 20000000 + (n % 100) * 100000 END AS DECIMAL(15,0))
 FROM #N WHERE n <= 99960;
 
 IF OBJECT_ID(N'tempdb..#HV') IS NOT NULL DROP TABLE #HV;
@@ -316,7 +319,7 @@ CREATE NONCLUSTERED INDEX IX_CHECKIN_HV ON dbo.CHECKIN_KhongPartition (MaHV)
 CREATE NONCLUSTERED INDEX IX_CHECKIN_CNVao ON dbo.CHECKIN_KhongPartition (MaCN, TGVao)
     INCLUDE (MaHV, TGRa, CuaKiemSoat) ON [PRIMARY];
 CREATE NONCLUSTERED INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN_KhongPartition (MaCN, TGVao)
-    INCLUDE (MaHV, CuaKiemSoat) WHERE TGRa IS NULL ON [PRIMARY];
+    INCLUDE (MaHV, CuaKiemSoat, TGRa) WHERE TGRa IS NULL ON [PRIMARY];
 GO
 
 -- =====================================================================

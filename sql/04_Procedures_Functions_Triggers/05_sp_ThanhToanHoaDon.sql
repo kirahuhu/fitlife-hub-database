@@ -4,11 +4,16 @@
 --          kích hoạt gói dịch vụ (tạo DANGKYGOI), cập nhật Loyalty/chi tiêu.
 -- Database: FitLifeHub (SQL Server 2022)
 -- Phạm vi: Chỉ thanh toán/lưu trữ chính. Không tự đổi trạng thái khi đã hủy.
---          HangTV KHÔNG tự động cập nhật (chờ nhóm xác nhận ngưỡng chính thức).
+--          RB06: cộng ChiTieuNam và xét lại HangTV ngay khi thanh toán (chỉ 1 dòng
+--          HOIVIEN, không quét lại hóa đơn cũ).
 -- Trạng thái: ĐÃ DEPLOY (xem reports/Final_Report/Bugfix_Report.md).
 -- Sửa 2026-12-17: NgayHetHan = NgayBD + ThoiHan NGÀY (trước đây cộng nhầm THÁNG);
 --                 bổ sung RB24 (nối tiếp gói cùng loại còn hạn).
 -- Sửa 2026-12-19: BỎ cập nhật HangTV (chờ nhóm xác nhận ngưỡng chính thức).
+-- Sửa 2026-12-23: nhóm đã chốt ngưỡng (D1) và kỳ 12 tháng trượt (D1b):
+--                 cập nhật HangTV ngay theo dbo.fn_GetHangTVByChiTieu; hóa đơn
+--                 có NgayLap ngoài 12 tháng gần nhất không cộng vào ChiTieuNam
+--                 (job sp_XetHangTheoKy lo phần hóa đơn rơi khỏi kỳ).
 -- =====================================================================
 -- Input:
 --   @MaHD CHAR(10), @HinhThucTT NVARCHAR(20), @SoTienNhan DECIMAL(15,0) = NULL
@@ -48,6 +53,7 @@ BEGIN
             @TrangThai NVARCHAR(20),
             @MaHV CHAR(10),
             @MaCN CHAR(5),
+            @NgayLap DATETIME2,
             @DaTruKho BIT,
             @SoDiem INT,
             @SoGoi INT = 0,
@@ -70,6 +76,7 @@ BEGIN
                @TrangThai = TrangThai,
                @MaHV = MaHV,
                @MaCN = MaCN,
+               @NgayLap = NgayLap,
                @DaTruKho = DaTruKho
         FROM dbo.HOADON WITH (UPDLOCK, ROWLOCK)  -- serialize thanh toán cùng HĐ: session sau chờ rồi early return
         WHERE MaHD = @MaHD;
@@ -201,13 +208,20 @@ BEGIN
         IF @@ROWCOUNT = 0
             THROW 52007, N'Cập nhật hóa đơn thất bại (trạng thái đã thay đổi).', 1;
 
-        -- Loyalty: 1 điểm / 100.000 VNĐ (làm tròn xuống); cập nhật điểm và chi tiêu.
-        -- HangTV KHÔNG tự động cập nhật (chờ nhóm xác nhận ngưỡng chính thức).
+        -- RB05 Loyalty: 1 điểm / 100.000 VNĐ (làm tròn xuống), điểm không reset.
+        -- RB06: cộng dồn ChiTieuNam rồi xét lại HangTV ngay trên 1 dòng HOIVIEN.
+        --       Hóa đơn lập trước kỳ 12 tháng thì không tính vào chi tiêu kỳ này.
         SET @SoDiem = CAST(@TongTien / 100000 AS INT);
+        DECLARE @ChiTieuCong DECIMAL(15,0) =
+            CASE WHEN @NgayLap >= CAST(DATEADD(MONTH, -12, CAST(SYSDATETIME() AS DATE)) AS DATETIME2)
+                 THEN @TongTien ELSE 0 END;
+
         UPDATE hv
         SET hv.DiemLoyalty = hv.DiemLoyalty + @SoDiem,
-            hv.ChiTieuNam = hv.ChiTieuNam + @TongTien
+            hv.ChiTieuNam = hv.ChiTieuNam + @ChiTieuCong,
+            hv.HangTV = ISNULL(h.HangTV, hv.HangTV)
         FROM dbo.HOIVIEN hv
+        OUTER APPLY dbo.fn_GetHangTVByChiTieu(hv.ChiTieuNam + @ChiTieuCong) AS h
         WHERE hv.MaHV = @MaHV;
 
         IF @OwnsTransaction = 1

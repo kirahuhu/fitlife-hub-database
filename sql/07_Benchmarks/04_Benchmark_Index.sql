@@ -271,36 +271,37 @@ ALTER INDEX IX_CTBH_SP ON dbo.CHITIETBANHANG REBUILD;
 GO
 
 -- =====================================================================
--- BM-11. ĐỀ XUẤT sửa IX_CHECKIN_ChuaRa (phát hiện từ BM-04).
---   Thiết kế hiện tại: (MaCN, TGVao) INCLUDE (MaHV, CuaKiemSoat) WHERE TGRa IS NULL.
+-- BM-11. IX_CHECKIN_ChuaRa trước / sau khi thêm TGRa vào INCLUDE (D3, 23/12/2026).
+--   Thiết kế cũ: (MaCN, TGVao) INCLUDE (MaHV, CuaKiemSoat) WHERE TGRa IS NULL.
 --   Cột lọc TGRa không nằm trong index -> optimizer vẫn phải Key Lookup để kiểm tra
---   "TGRa IS NULL", nên không coi index là covering và bỏ qua nó (BM-04 CO_INDEX).
---   Đề xuất: thêm TGRa vào INCLUDE. Chỉ thử trên DB benchmark; xóa ngay sau khi đo.
+--   "TGRa IS NULL", nên không coi index là covering và bỏ qua nó.
+--   Thiết kế hiện tại (04_Indexes.sql): thêm TGRa vào INCLUDE.
+--   Index cũ chỉ tạo tạm trên DB benchmark để đo, xóa ngay sau khi đo.
 -- =====================================================================
--- [BM-11][HIEN_TAI] HV chưa check-out tại CN001 - index thiết kế hiện tại
+-- [BM-11][HIEN_TAI] HV chưa check-out tại CN001 - index hiện tại (INCLUDE TGRa)
 SELECT MaHV, TGVao, CuaKiemSoat
 FROM dbo.CHECKIN
 WHERE MaCN = 'CN001' AND TGRa IS NULL;
 GO
 -- [SETUP]
 ALTER INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN DISABLE;
-CREATE NONCLUSTERED INDEX IX_CHECKIN_ChuaRa_DeXuat ON dbo.CHECKIN (MaCN, TGVao)
-    INCLUDE (MaHV, CuaKiemSoat, TGRa)
+CREATE NONCLUSTERED INDEX IX_CHECKIN_ChuaRa_Cu ON dbo.CHECKIN (MaCN, TGVao)
+    INCLUDE (MaHV, CuaKiemSoat)
     WHERE TGRa IS NULL;
 GO
--- [BM-11][DE_XUAT] HV chưa check-out tại CN001 - index đề xuất (INCLUDE TGRa)
+-- [BM-11][THIET_KE_CU] HV chưa check-out tại CN001 - index cũ (thiếu TGRa)
 SELECT MaHV, TGVao, CuaKiemSoat
 FROM dbo.CHECKIN
 WHERE MaCN = 'CN001' AND TGRa IS NULL;
 GO
 -- [SETUP]
-DROP INDEX IX_CHECKIN_ChuaRa_DeXuat ON dbo.CHECKIN;
+DROP INDEX IX_CHECKIN_ChuaRa_Cu ON dbo.CHECKIN;
 ALTER INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN REBUILD;
 GO
 
 -- [SETUP] An toàn: xóa index thử nghiệm + REBUILD mọi index còn bị DISABLE (nếu chạy dở giữa chừng)
-IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CHECKIN') AND name = N'IX_CHECKIN_ChuaRa_DeXuat')
-    DROP INDEX IX_CHECKIN_ChuaRa_DeXuat ON dbo.CHECKIN;
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CHECKIN') AND name = N'IX_CHECKIN_ChuaRa_Cu')
+    DROP INDEX IX_CHECKIN_ChuaRa_Cu ON dbo.CHECKIN;
 DECLARE @sql NVARCHAR(MAX) = N'';
 SELECT @sql += N'ALTER INDEX ' + QUOTENAME(i.name) + N' ON '
              + QUOTENAME(SCHEMA_NAME(o.schema_id)) + N'.' + QUOTENAME(o.name) + N' REBUILD;' + CHAR(10)

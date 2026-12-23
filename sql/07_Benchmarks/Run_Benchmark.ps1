@@ -184,8 +184,10 @@ function Get-Median([double[]]$a) {
 
 # REBUILD mọi index đang bị DISABLE (chạy đầu và cuối, phòng lần trước bị ngắt giữa chừng)
 $rebuildDisabledSql = @"
-IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CHECKIN') AND name = N'IX_CHECKIN_ChuaRa_DeXuat')
-    DROP INDEX IX_CHECKIN_ChuaRa_DeXuat ON dbo.CHECKIN;
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CHECKIN') AND name = N'IX_CHECKIN_ChuaRa_Cu')
+    DROP INDEX IX_CHECKIN_ChuaRa_Cu ON dbo.CHECKIN;
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.CHECKIN') AND name = N'IX_CHECKIN_KhongAligned')
+    DROP INDEX IX_CHECKIN_KhongAligned ON dbo.CHECKIN;
 DECLARE @sql NVARCHAR(MAX) = N'';
 SELECT @sql += N'ALTER INDEX ' + QUOTENAME(i.name) + N' ON ' + QUOTENAME(SCHEMA_NAME(o.schema_id)) + N'.' + QUOTENAME(o.name) + N' REBUILD;'
 FROM sys.indexes i JOIN sys.objects o ON o.object_id = i.object_id

@@ -74,7 +74,9 @@ BEGIN
         THROW 50031, N'IX_CHECKIN_UQ_MaHV_TGVao tồn tại nhưng không phải Unique Nonclustered/partitioned-aligned (MaHV,TGVao). Xử lý riêng.', 1;
 END
 
--- IX_CHECKIN_HV (nonaligned, covering): MaHV INCLUDE MaCN, TGVao, TGRa
+-- Các index không khai báo ON ... dưới đây vẫn aligned: SQL Server mặc định đặt
+-- index của bảng đã partition trên cùng partition scheme (kiểm chứng bằng 05_VerifySchema).
+-- IX_CHECKIN_HV (covering): MaHV INCLUDE MaCN, TGVao, TGRa
 IF NOT EXISTS (SELECT 1 FROM sys.indexes
                WHERE object_id = OBJECT_ID(N'dbo.CHECKIN') AND name = N'IX_CHECKIN_HV')
 BEGIN
@@ -97,7 +99,7 @@ BEGIN
         THROW 50032, N'IX_CHECKIN_HV tồn tại nhưng cấu trúc key/include không khớp thiết kế. Xử lý riêng.', 1;
 END
 
--- IX_CHECKIN_CNVao (nonaligned): MaCN, TGVao INCLUDE MaHV, TGRa, CuaKiemSoat
+-- IX_CHECKIN_CNVao: MaCN, TGVao INCLUDE MaHV, TGRa, CuaKiemSoat
 IF NOT EXISTS (SELECT 1 FROM sys.indexes
                WHERE object_id = OBJECT_ID(N'dbo.CHECKIN') AND name = N'IX_CHECKIN_CNVao')
 BEGIN
@@ -120,12 +122,15 @@ BEGIN
         THROW 50033, N'IX_CHECKIN_CNVao tồn tại nhưng cấu trúc key/include không khớp thiết kế. Xử lý riêng.', 1;
 END
 
--- IX_CHECKIN_ChuaRa (filtered, nonaligned): MaCN, TGVao INCLUDE MaHV, CuaKiemSoat WHERE TGRa IS NULL
+-- IX_CHECKIN_ChuaRa (filtered): MaCN, TGVao INCLUDE MaHV, CuaKiemSoat, TGRa WHERE TGRa IS NULL
+--   TGRa phải có trong INCLUDE (D3, 23/12/2026): cột của điều kiện lọc không nằm trong
+--   index thì optimizer cần Key Lookup để kiểm tra TGRa IS NULL nên bỏ qua index
+--   (benchmark BM-04/BM-11: 6.112 -> 3 logical reads khi thêm TGRa).
 IF NOT EXISTS (SELECT 1 FROM sys.indexes
                WHERE object_id = OBJECT_ID(N'dbo.CHECKIN') AND name = N'IX_CHECKIN_ChuaRa')
 BEGIN
     CREATE NONCLUSTERED INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN (MaCN, TGVao)
-        INCLUDE (MaHV, CuaKiemSoat)
+        INCLUDE (MaHV, CuaKiemSoat, TGRa)
         WHERE TGRa IS NULL;
 END
 ELSE
@@ -141,7 +146,7 @@ BEGIN
         FROM sys.index_columns ic
         WHERE ic.object_id = OBJECT_ID(N'dbo.CHECKIN') AND ic.index_id = @id5 AND ic.is_included_column = 1
         ORDER BY ic.index_column_id FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(MAX)'), 1, 1, N''));
-    IF @hf5 <> 1 OR @keys5 <> N'MaCN,TGVao' OR @incs5 <> N'MaHV,CuaKiemSoat'
+    IF @hf5 <> 1 OR @keys5 <> N'MaCN,TGVao' OR @incs5 <> N'MaHV,CuaKiemSoat,TGRa'
         THROW 50034, N'IX_CHECKIN_ChuaRa tồn tại nhưng filter/key/include không khớp thiết kế. Xử lý riêng.', 1;
 END
 

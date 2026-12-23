@@ -104,8 +104,10 @@ PRINT N'  [OK] Seq_MaHD, Seq_MaDKG, Seq_MaLH.'
 PRINT N'  [7.3] Core Stored Procedures...'
 :r sql/04_Procedures_Functions_Triggers/03_sp_LapHoaDon.sql
 PRINT N'  [OK] sp_LapHoaDon (15 test PASS).'
+:r sql/04_Procedures_Functions_Triggers/15d_HangTV_Threshold_Config.sql
 :r sql/04_Procedures_Functions_Triggers/05_sp_ThanhToanHoaDon.sql
-PRINT N'  [OK] sp_ThanhToanHoaDon (8 test PASS) - updated with HangTV thresholds.'
+PRINT N'  [OK] sp_ThanhToanHoaDon - cập nhật HangTV ngay khi thanh toán (RB06, ngưỡng D1).'
+:r sql/04_Procedures_Functions_Triggers/25_sp_XetHangTheoKy.sql
 :r sql/04_Procedures_Functions_Triggers/06_sp_DatLichPT.sql
 PRINT N'  [OK] sp_DatLichPT (7 test PASS).'
 :r sql/04_Procedures_Functions_Triggers/10_sp_CheckIn.sql
@@ -142,10 +144,22 @@ PRINT N'  [OK] sp_XacNhanHoanTap (RB30).'
 :r sql/04_Procedures_Functions_Triggers/23_sp_DieuChuyenNV.sql
 PRINT N'  [OK] sp_DieuChuyenNV (RB38).'
 
+-- 7.7b Bài toán 3 đề cương - báo cáo không quét log gốc
+PRINT N'  [7.7b] Báo cáo tổng hợp (bài toán 3)...'
+:r sql/04_Procedures_Functions_Triggers/26_BaoCao_TongHop.sql
+
+-- 7.7c Quy trình 3 - hồ sơ hội viên (web gọi SP)
+PRINT N'  [7.7c] Hồ sơ hội viên (RB01-RB04)...'
+:r sql/04_Procedures_Functions_Triggers/27_sp_HoiVien_CRUD.sql
+
 -- 7.8 Fixes for Task 9 (minor fixes already applied in source)
 PRINT N'  [7.8] Task 9 minor fixes applied in source:'
 PRINT N'  [OK] sp_XacNhanHoanTap: ISNULL(SoBuoiConLai, 0) > 0 guard.'
 PRINT N'  [OK] sp_DieuChuyenNV: Full XACT_STATE=-1 handling in CATCH.'
+
+-- 7.9 Bảo mật: vai trò + phân quyền (chạy sau cùng, khi đã có đủ đối tượng)
+PRINT N'  [7.9] Security - roles & permissions...'
+:r sql/08_Security/01_Roles_Permissions.sql
 
 PRINT N'[OK] Phase 7 complete.'
 PRINT N''
@@ -158,7 +172,7 @@ PRINT N'[PHASE 8] OPTIONAL / PENDING APPROVAL - NOT DEPLOYED BY DEFAULT'
 PRINT N'==============================================================='
 PRINT N'The following objects are PENDING TEAM APPROVAL and NOT included in default deployment:'
 PRINT N''
-PRINT N'  [RB06] HangTV thresholds - DEPLOYED (config table + function, DEFAULT thresholds - NEEDS BUSINESS CONFIRMATION)'
+PRINT N'  [RB06] HangTV thresholds - DEPLOYED (ngưỡng đã chốt 23/12: Silver < 5tr <= Gold < 20tr <= Platinum)'
 PRINT N'  [RB16] trg_TONKHO_CanhBaoTonThap - DEPLOYED (trigger deployed, default thresholds in seed data)'
 PRINT N'  [RB10] trg_GOIDICHVU_GoiPT - DEPLOYED (trigger deployed)'
 PRINT N'  [RB24] trg_DANGKYGOI_NgoiTiep - PENDING'
@@ -179,11 +193,8 @@ PRINT N''
 PRINT N''
 PRINT N'[PHASE 9] MAINTENANCE (MANUAL - RUN ON SCHEDULE)'
 PRINT N'==============================================================='
-PRINT N'Partition maintenance (run monthly before new month):'
-PRINT N'  sqlcmd -i sql/09_Maintenance/Maintenance_Partition_CheckIn.sql'
-PRINT N''
-PRINT N'Data sync (run daily/batch):'
-PRINT N'  sqlcmd -i sql/optional_pending_approval/24_sp_CapNhatDuLieuTongHop.sql'
+PRINT N'Job hằng ngày 02:00 (tổng hợp check-in + xét hạng 12 tháng trượt) - chạy 1 lần để tạo job:'
+PRINT N'  sqlcmd -S localhost -E -C -I -b -i sql/09_Maintenance/01_Job_HangNgay.sql'
 PRINT N''
 
 -- =====================================================================
@@ -201,25 +212,25 @@ PRINT N'  Constraints: 16 PK, 23 FK, 5 UK, 46 CHECK, 12 DEFAULT'
 PRINT N'  Indexes: 48 business + 6 CHECKIN (partitioned aligned)'
 PRINT N'  Partition: CHECKIN (PF_CheckIn_ByMonth, 13 boundaries, 14 partitions)'
 PRINT N'  Seed Data: 583 rows (11 reference tables)'
-PRINT N'  SPs: 5 core + 3 Task 9 = 8 total'
+PRINT N'  SPs: 5 core + 3 Task 9 + sp_XetHangTheoKy + 3 báo cáo + 3 hồ sơ hội viên = 15'
 PRINT N'  Functions: 3 inline TVF (fn_KiemTraQuyenCheckIn, fn_LayChiNhanhTheoThoiDiem, fn_GetHangTVByChiTieu)'
 PRINT N'  Triggers: 4 (trg_LICHHENPT_KhongTrungLich, trg_TONKHO_CanhBaoTonThap, trg_GOIDICHVU_GoiPT, trg_GOIPT_ChiGoiPT)'
-PRINT N'  Views: 4'
-PRINT N'  Sequences: 3 (Seq_MaHD, Seq_MaDKG, Seq_MaLH)'
+PRINT N'  Views: 5 (4 view + indexed view vw_DoanhThu_CN_Ngay)'
+PRINT N'  Sequences: 4 (Seq_MaHD, Seq_MaDKG, Seq_MaLH, Seq_MaHV)'
 PRINT N'  TVP: 1 (TTp_ChiTietHoaDon)'
 PRINT N''
 PRINT N'Status of Pending Approval Items:'
-PRINT N'  RB06: HangTV thresholds - DEPLOYED (config table + function, DEFAULT thresholds - NEEDS BUSINESS CONFIRMATION)'
+PRINT N'  RB06: HangTV thresholds - DEPLOYED (ngưỡng đã chốt 23/12; job 02:00 xét hạng 12 tháng trượt)'
 PRINT N'  RB16: Low stock alert trigger - DEPLOYED (trigger deployed, default thresholds in seed data)'
 PRINT N'  RB10: trg_GOIDICHVU_GoiPT - DEPLOYED (trigger deployed)'
 PRINT N'  4 Pending tables: PHONGTAP, LOYALTY_HISTORY, LICHSU_KHO, LUONG_HISTORY'
 PRINT N''
 PRINT N'Next Steps:'
 PRINT N'1. Run functional tests: sqlcmd -i tests/Functional/Test_sp_LapHoaDon.sql (etc.)'
-PRINT N'2. Run concurrency tests: 2-session scripts in tests/Concurrency/'
-PRINT N'3. Generate benchmark data: sqlcmd -i sql/07_Benchmarks/02_Generate_PerfData.sql'
-PRINT N'4. Run benchmark: sqlcmd -i sql/07_Benchmarks/05_Benchmark_Run.sql -o results/...'
-PRINT N'5. Review pending approval items with team/GVHD (RB06 thresholds, 4 pending tables)'
+PRINT N'2. Run concurrency tests: powershell -File tests/Concurrency/Auto/Run_Concurrency.ps1 -N 20'
+PRINT N'3. Run benchmark (DB riêng FitLifeHub_Benchmark): powershell -File sql/07_Benchmarks/Run_Benchmark.ps1 -Setup'
+PRINT N'4. Security test: sqlcmd -i tests/Security/Test_Roles_Permissions.sql'
+PRINT N'5. Review pending approval items with team/GVHD (4 pending tables)'
 PRINT N''
 PRINT N'Deployment log saved. Check for any THROW messages above.'
 PRINT N'==============================================================='

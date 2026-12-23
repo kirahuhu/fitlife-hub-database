@@ -5,7 +5,7 @@
 --   M-02  Xóa (lưu trữ) dữ liệu tháng cũ : TRUNCATE ... WITH (PARTITIONS) vs DELETE
 --         + kiểm tra ràng buộc: TRUNCATE/SWITCH partition đòi hỏi MỌI index phải aligned.
 --
--- !!! Script này XÓA dữ liệu tháng 01/2026 và ĐỔI PK_CHECKIN trong FitLifeHub_Benchmark.
+-- !!! Script này XÓA dữ liệu tháng 01/2026 trong FitLifeHub_Benchmark.
 --     Chỉ chạy SAU 04-06. Muốn đo lại từ đầu: chạy lại 02_Generate_BenchData.sql (hoặc -Setup).
 -- Chạy:   sqlcmd -S localhost -E -C -I -b -f 65001 -W -s"|" -i 07_Benchmark_Maintenance.sql
 -- =====================================================================
@@ -69,30 +69,33 @@ INSERT #KQ VALUES ('M-02', N'Xóa tháng 01/2026 bằng DELETE', N'CHECKIN_Khong
 GO
 
 -- =====================================================================
--- M-02b. CÓ partition, PK_CHECKIN theo thiết kế hiện tại (NONCLUSTERED trên [PRIMARY], KHÔNG aligned)
+-- M-02b. Vì sao mọi index phải aligned: tạo tạm 1 index KHÔNG aligned giống PK_CHECKIN
+--        cũ (MaCheckIn trên [PRIMARY]) -> TRUNCATE partition bị từ chối (lỗi 3756).
+--        Thiết kế hiện tại (D3): PK_CHECKIN (MaCheckIn, TGVao) trên PS_CheckIn_ByMonth.
 -- =====================================================================
+INSERT #KQ
+SELECT 'M-02', N'Số index CHECKIN không aligned (thiết kế hiện tại)', N'CHECKIN', COUNT_BIG(*), NULL, NULL,
+       N'Kỳ vọng 0'
+FROM sys.indexes i
+WHERE i.object_id = OBJECT_ID(N'dbo.CHECKIN')
+  AND i.data_space_id NOT IN (SELECT data_space_id FROM sys.partition_schemes);
+
+CREATE UNIQUE NONCLUSTERED INDEX IX_CHECKIN_KhongAligned ON dbo.CHECKIN (MaCheckIn) ON [PRIMARY];
 BEGIN TRY
     TRUNCATE TABLE dbo.CHECKIN WITH (PARTITIONS (2));
-    INSERT #KQ VALUES ('M-02', N'TRUNCATE partition 2 với PK hiện tại', N'CHECKIN', NULL, NULL, NULL, N'Thành công (không mong đợi)');
+    INSERT #KQ VALUES ('M-02', N'TRUNCATE partition 2 khi có index không aligned (như PK cũ)', N'CHECKIN', NULL, NULL, NULL,
+                       N'Thành công (không mong đợi)');
 END TRY
 BEGIN CATCH
-    INSERT #KQ VALUES ('M-02', N'TRUNCATE partition 2 với PK hiện tại', N'CHECKIN', NULL, NULL, NULL,
+    INSERT #KQ VALUES ('M-02', N'TRUNCATE partition 2 khi có index không aligned (như PK cũ)', N'CHECKIN', NULL, NULL, NULL,
                        N'LỖI ' + CAST(ERROR_NUMBER() AS NVARCHAR(10)) + N': ' + ERROR_MESSAGE());
 END CATCH
+DROP INDEX IX_CHECKIN_KhongAligned ON dbo.CHECKIN;
 GO
 
 -- =====================================================================
--- M-02c. Thử nghiệm (chỉ trên DB benchmark): PK aligned (MaCheckIn, TGVao) trên PS_CheckIn_ByMonth
---        rồi TRUNCATE partition tháng 01/2026 (partition 2)
+-- M-02c. CÓ partition, mọi index aligned: TRUNCATE partition tháng 01/2026 (partition 2)
 -- =====================================================================
-DECLARE @t DATETIME2(7) = SYSDATETIME();
-ALTER TABLE dbo.CHECKIN DROP CONSTRAINT PK_CHECKIN;
-ALTER TABLE dbo.CHECKIN ADD CONSTRAINT PK_CHECKIN PRIMARY KEY NONCLUSTERED (MaCheckIn, TGVao)
-    ON PS_CheckIn_ByMonth (TGVao);
-INSERT #KQ VALUES ('M-02', N'(một lần) Tạo lại PK_CHECKIN aligned (MaCheckIn, TGVao)', N'CHECKIN',
-                   (SELECT COUNT_BIG(*) FROM dbo.CHECKIN), DATEDIFF(MILLISECOND, @t, SYSDATETIME()), NULL,
-                   N'Chi phí 1 lần khi đổi thiết kế');
-GO
 DECLARE @t DATETIME2(7), @n BIGINT, @log BIGINT;
 SELECT @n = rows FROM sys.partitions
 WHERE object_id = OBJECT_ID(N'dbo.CHECKIN') AND index_id = 1 AND partition_number = 2;

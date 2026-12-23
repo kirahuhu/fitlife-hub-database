@@ -13,7 +13,8 @@
 --   6. CHECK và DEFAULT (DEFAULT đã khai báo inline trong 02_CreateTables.sql)
 -- Lưu ý:
 --   - 15 bảng (ngoài CHECKIN): PK CLUSTERED, khai báo rõ (không phụ thuộc mặc định).
---   - CHECKIN: PK MaCheckIn NONCLUSTERED (nonpartitioned) theo Phương án A (ngoại lệ).
+--   - CHECKIN: PK (MaCheckIn, TGVao) NONCLUSTERED, partitioned/aligned trên
+--     PS_CheckIn_ByMonth(TGVao) (ngoại lệ, quyết định D3 của nhóm 23/12/2026).
 --   - RB01/RB02 (HOIVIEN) và RB07 (CHINHANH) được kiểm tra bằng CHECK ở mục 6:
 --     không để trống/khoảng trắng, định dạng SoDT (10 chữ số), CCCD (12 chữ số),
 --     Email có '@' nếu có. Không đổi kiểu dữ liệu.
@@ -27,15 +28,22 @@ GO
 -- =============================================
 -- 4. PRIMARY KEY
 -- Quyết định chốt: 15 bảng (ngoài CHECKIN) dùng PK CLUSTERED, khai báo rõ
--- để không phụ thuộc mặc định của SQL Server. CHECKIN là NGOẠI LỆ: PK
--- MaCheckIn NONCLUSTERED (nonpartitioned) theo Phương án A.
+-- để không phụ thuộc mặc định của SQL Server. CHECKIN là NGOẠI LỆ:
+--   - Clustered index là IX_CHECKIN_TGVao (partition theo tháng, tạo ở 04_Indexes.sql).
+--   - PK NONCLUSTERED (MaCheckIn, TGVao) đặt trên PS_CheckIn_ByMonth(TGVao):
+--     index unique trên bảng partition phải chứa cột phân vùng thì mới aligned.
+--     Mọi index của CHECKIN aligned -> TRUNCATE ... WITH (PARTITIONS) và
+--     SWITCH partition dùng được (PK cũ chỉ có MaCheckIn trên [PRIMARY] gây lỗi 3756).
+--   - MaCheckIn là IDENTITY nên vẫn duy nhất trong thực tế; không có FK nào
+--     tham chiếu CHECKIN.
 -- =============================================
 
 ALTER TABLE dbo.HOIVIEN ADD CONSTRAINT PK_HOIVIEN PRIMARY KEY CLUSTERED (MaHV);
 
 ALTER TABLE dbo.DANGKYGOI ADD CONSTRAINT PK_DANGKYGOI PRIMARY KEY CLUSTERED (MaDKG);
 
-ALTER TABLE dbo.CHECKIN ADD CONSTRAINT PK_CHECKIN PRIMARY KEY NONCLUSTERED (MaCheckIn);
+ALTER TABLE dbo.CHECKIN ADD CONSTRAINT PK_CHECKIN PRIMARY KEY NONCLUSTERED (MaCheckIn, TGVao)
+    ON PS_CheckIn_ByMonth (TGVao);
 
 ALTER TABLE dbo.LICHHENPT ADD CONSTRAINT PK_LICHHENPT PRIMARY KEY CLUSTERED (MaLH);
 
