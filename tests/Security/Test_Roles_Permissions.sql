@@ -70,6 +70,12 @@ BEGIN TRY EXEC dbo.sp_DieuChuyenNV @MaNV = N'NV0001', @MaCN_Moi = N'CN002', @Nga
 REVERT;
 IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 EXEC #GhiKetQua N'Lễ tân: gọi sp_DieuChuyenNV', 'TU_CHOI', @Ma;
+
+EXECUTE AS USER = N'u_letan_demo';
+BEGIN TRY EXEC dbo.sp_CapNhatHoiVien @MaHV = N'HVKHONGCO', @HoTen = N'X'; SET @Ma = 0; END TRY BEGIN CATCH SET @Ma = ERROR_NUMBER(); END CATCH;
+REVERT;
+IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+EXEC #GhiKetQua N'Lễ tân: gọi sp_CapNhatHoiVien (HV không tồn tại)', 'NGHIEP_VU', @Ma;
 GO
 
 -- =====================================================================
@@ -92,6 +98,12 @@ EXECUTE AS USER = N'u_hlv_demo';
 BEGIN TRY UPDATE dbo.LICHHENPT SET DiemDanhGia = 5 WHERE 1 = 0; SET @Ma = 0; END TRY BEGIN CATCH SET @Ma = ERROR_NUMBER(); END CATCH;
 REVERT;
 EXEC #GhiKetQua N'HLV: UPDATE trực tiếp LICHHENPT', 'TU_CHOI', @Ma;
+
+EXECUTE AS USER = N'u_hlv_demo';
+BEGIN TRY EXEC dbo.sp_NgungHoiVien @MaHV = N'HVKHONGCO'; SET @Ma = 0; END TRY BEGIN CATCH SET @Ma = ERROR_NUMBER(); END CATCH;
+REVERT;
+IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+EXEC #GhiKetQua N'HLV: gọi sp_NgungHoiVien', 'TU_CHOI', @Ma;
 GO
 
 -- =====================================================================
@@ -187,7 +199,7 @@ SELECT STT, KetQua, KyVong, MaLoi, TenCase FROM #KetQua ORDER BY STT;
 
 DECLARE @Fail INT = (SELECT COUNT(*) FROM #KetQua WHERE KetQua = 'FAIL'),
         @Tong INT = (SELECT COUNT(*) FROM #KetQua),
-        @SoCaseCanCo INT = 19;
+        @SoCaseCanCo INT = 21;
 IF @Tong <> @SoCaseCanCo
 BEGIN
     PRINT CONCAT(N'=== Test_Roles_Permissions: FAIL - chỉ ghi nhận ', @Tong, N'/', @SoCaseCanCo, N' case ===');

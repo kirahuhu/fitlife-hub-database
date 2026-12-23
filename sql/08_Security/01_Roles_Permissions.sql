@@ -15,7 +15,8 @@
 --   3. Không SP nào dùng SQL động nên ownership chaining áp dụng cho mọi SP.
 --
 -- Vai trò:
---   r_LeTan      Lễ tân: check-in/out, lập + thanh toán hóa đơn, đặt/hủy lịch PT
+--   r_LeTan      Lễ tân: hồ sơ hội viên, check-in/out, lập + thanh toán hóa đơn,
+--                đặt/hủy lịch PT
 --   r_HLV        Huấn luyện viên: xem lịch PT, xác nhận hoàn tập
 --   r_QuanLyCN   Quản lý chi nhánh: quyền lễ tân + kho, nhân sự, báo cáo
 --   r_BanGiamDoc Ban giám đốc: xem toàn bộ, báo cáo, điều chuyển nhân sự
@@ -66,6 +67,10 @@ GRANT EXECUTE ON dbo.sp_LapHoaDon        TO r_LeTan;
 GRANT EXECUTE ON dbo.sp_ThanhToanHoaDon  TO r_LeTan;
 GRANT EXECUTE ON dbo.sp_DatLichPT        TO r_LeTan;
 GRANT EXECUTE ON dbo.sp_HuyLichPT        TO r_LeTan;
+-- Q3: đăng ký, cập nhật, ngưng hồ sơ hội viên
+GRANT EXECUTE ON dbo.sp_ThemHoiVien      TO r_LeTan;
+GRANT EXECUTE ON dbo.sp_CapNhatHoiVien   TO r_LeTan;
+GRANT EXECUTE ON dbo.sp_NgungHoiVien     TO r_LeTan;
 -- Kiểu bảng dùng làm tham số của sp_LapHoaDon
 GRANT EXECUTE ON TYPE::dbo.TTp_ChiTietHoaDon TO r_LeTan;
 GO
