@@ -1,11 +1,11 @@
 Changed database context to 'FitLifeHub_Benchmark'.
 Ma|ThaoTac|Bang|SoDong|ThoiGian_ms|Log_KB|GhiChu
 --|-------|----|------|-----------|------|------
-M-01|REBUILD IX_CHECKIN_CNVao chỉ tháng 11 (PARTITION = 12)|CHECKIN|85470|33|NULL|Có partition: chỉ rebuild phần dữ liệu cần bảo trì
-M-01|REBUILD IX_CHECKIN_CNVao toàn bảng|CHECKIN_KhongPartition|1000000|149|NULL|Không partition: không rebuild riêng 1 tháng được
-M-02|Xóa tháng 01/2026 bằng DELETE|CHECKIN_KhongPartition|88320|1021|52913|Ghi log từng dòng của bảng + 5 index
-M-02|TRUNCATE partition 2 với PK hiện tại|CHECKIN|NULL|NULL|NULL|LỖI 3756: TRUNCATE TABLE statement failed. Index 'PK_CHECKIN' is not partitioned, but table 'CHECKIN' uses partition function 'PF_CheckIn_ByMonth'. Index and table must use an equivalent partition function.
-M-02|(một lần) Tạo lại PK_CHECKIN aligned (MaCheckIn, TGVao)|CHECKIN|1000000|466|NULL|Chi phí 1 lần khi đổi thiết kế
+M-01|REBUILD IX_CHECKIN_CNVao chỉ tháng 11 (PARTITION = 12)|CHECKIN|85470|42|NULL|Có partition: chỉ rebuild phần dữ liệu cần bảo trì
+M-01|REBUILD IX_CHECKIN_CNVao toàn bảng|CHECKIN_KhongPartition|1000000|161|NULL|Không partition: không rebuild riêng 1 tháng được
+M-02|Xóa tháng 01/2026 bằng DELETE|CHECKIN_KhongPartition|88320|1052|52913|Ghi log từng dòng của bảng + 5 index
+M-02|Số index CHECKIN không aligned (thiết kế hiện tại)|CHECKIN|0|NULL|NULL|Kỳ vọng 0
+M-02|TRUNCATE partition 2 khi có index không aligned (như PK cũ)|CHECKIN|NULL|NULL|NULL|LỖI 3756: TRUNCATE TABLE statement failed. Index 'IX_CHECKIN_KhongAligned' is not partitioned, but table 'CHECKIN' uses partition function 'PF_CheckIn_ByMonth'. Index and table must use an equivalent partition function.
 M-02|Xóa tháng 01/2026 bằng TRUNCATE ... WITH (PARTITIONS (2))|CHECKIN|88320|0|63|Thao tác metadata: chỉ dealloc trang của partition
 KT|Số dòng còn lại tháng 01/2026|CHECKIN|0|NULL|NULL|NULL
 KT|Số dòng còn lại tháng 01/2026|CHECKIN_KhongPartition|0|NULL|NULL|NULL
