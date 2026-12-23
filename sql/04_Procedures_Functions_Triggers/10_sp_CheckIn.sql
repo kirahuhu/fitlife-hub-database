@@ -74,7 +74,11 @@ BEGIN
         IF @HasRight = 0
             THROW 54001, @LyDo, 1;
 
-        IF EXISTS (SELECT 1 FROM dbo.CHECKIN c WHERE c.MaHV = @MaHV AND c.TGRa IS NULL)
+        -- Chỉ đọc dòng của chính hội viên (IX_CHECKIN_HV, đã tuần tự hóa bằng applock).
+        -- Không để optimizer chọn IX_CHECKIN_ChuaRa (khóa là MaCN): quét index đó đọc cả
+        -- lượt đang mở của hội viên khác -> chờ khóa khi nhiều cửa quẹt thẻ cùng lúc.
+        IF EXISTS (SELECT 1 FROM dbo.CHECKIN c WITH (INDEX (IX_CHECKIN_HV))
+                   WHERE c.MaHV = @MaHV AND c.TGRa IS NULL)
             THROW 54002, N'Hội viên đã có check-in chưa check-out.', 1;
 
         INSERT INTO dbo.CHECKIN (MaHV, MaCN, TGVao, TGRa, CuaKiemSoat)

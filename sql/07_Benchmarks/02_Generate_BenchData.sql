@@ -319,7 +319,7 @@ CREATE NONCLUSTERED INDEX IX_CHECKIN_HV ON dbo.CHECKIN_KhongPartition (MaHV)
 CREATE NONCLUSTERED INDEX IX_CHECKIN_CNVao ON dbo.CHECKIN_KhongPartition (MaCN, TGVao)
     INCLUDE (MaHV, TGRa, CuaKiemSoat) ON [PRIMARY];
 CREATE NONCLUSTERED INDEX IX_CHECKIN_ChuaRa ON dbo.CHECKIN_KhongPartition (MaCN, TGVao)
-    INCLUDE (MaHV, CuaKiemSoat) WHERE TGRa IS NULL ON [PRIMARY];
+    INCLUDE (MaHV, CuaKiemSoat, TGRa) WHERE TGRa IS NULL ON [PRIMARY];
 GO
 
 -- =====================================================================
