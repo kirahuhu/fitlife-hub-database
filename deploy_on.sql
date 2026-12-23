@@ -104,8 +104,10 @@ PRINT N'  [OK] Seq_MaHD, Seq_MaDKG, Seq_MaLH.'
 PRINT N'  [7.3] Core Stored Procedures...'
 :r sql/04_Procedures_Functions_Triggers/03_sp_LapHoaDon.sql
 PRINT N'  [OK] sp_LapHoaDon (15 test PASS).'
+:r sql/04_Procedures_Functions_Triggers/15d_HangTV_Threshold_Config.sql
 :r sql/04_Procedures_Functions_Triggers/05_sp_ThanhToanHoaDon.sql
-PRINT N'  [OK] sp_ThanhToanHoaDon (8 test PASS) - updated with HangTV thresholds.'
+PRINT N'  [OK] sp_ThanhToanHoaDon - cập nhật HangTV ngay khi thanh toán (RB06, ngưỡng D1).'
+:r sql/04_Procedures_Functions_Triggers/25_sp_XetHangTheoKy.sql
 :r sql/04_Procedures_Functions_Triggers/06_sp_DatLichPT.sql
 PRINT N'  [OK] sp_DatLichPT (7 test PASS).'
 :r sql/04_Procedures_Functions_Triggers/10_sp_CheckIn.sql
@@ -166,7 +168,7 @@ PRINT N'[PHASE 8] OPTIONAL / PENDING APPROVAL - NOT DEPLOYED BY DEFAULT'
 PRINT N'==============================================================='
 PRINT N'The following objects are PENDING TEAM APPROVAL and NOT included in default deployment:'
 PRINT N''
-PRINT N'  [RB06] HangTV thresholds - DEPLOYED (config table + function, DEFAULT thresholds - NEEDS BUSINESS CONFIRMATION)'
+PRINT N'  [RB06] HangTV thresholds - DEPLOYED (ngưỡng đã chốt 23/12: Silver < 5tr <= Gold < 20tr <= Platinum)'
 PRINT N'  [RB16] trg_TONKHO_CanhBaoTonThap - DEPLOYED (trigger deployed, default thresholds in seed data)'
 PRINT N'  [RB10] trg_GOIDICHVU_GoiPT - DEPLOYED (trigger deployed)'
 PRINT N'  [RB24] trg_DANGKYGOI_NgoiTiep - PENDING'
@@ -187,11 +189,8 @@ PRINT N''
 PRINT N''
 PRINT N'[PHASE 9] MAINTENANCE (MANUAL - RUN ON SCHEDULE)'
 PRINT N'==============================================================='
-PRINT N'Partition maintenance (run monthly before new month):'
-PRINT N'  sqlcmd -i sql/09_Maintenance/Maintenance_Partition_CheckIn.sql'
-PRINT N''
-PRINT N'Data sync (run daily/batch):'
-PRINT N'  sqlcmd -i sql/optional_pending_approval/24_sp_CapNhatDuLieuTongHop.sql'
+PRINT N'Job hằng ngày 02:00 (tổng hợp check-in + xét hạng 12 tháng trượt) - chạy 1 lần để tạo job:'
+PRINT N'  sqlcmd -S localhost -E -C -I -b -i sql/09_Maintenance/01_Job_HangNgay.sql'
 PRINT N''
 
 -- =====================================================================
