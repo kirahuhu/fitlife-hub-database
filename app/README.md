@@ -22,10 +22,12 @@
    USE FitLifeHub;
    IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'fitlife_app')
      CREATE USER fitlife_app FOR LOGIN fitlife_app;
-   ALTER ROLE db_owner ADD MEMBER fitlife_app;
+   ALTER ROLE r_WebApp ADD MEMBER fitlife_app;
    "
    ```
    *(Thay `.\SQLEXPRESS` bằng `localhost` nếu máy bạn dùng instance mặc định.)*
+
+   Role `r_WebApp` được tạo bởi `sql/08_Security/01_Roles_Permissions.sql` (có trong `deploy_on.sql`): web được đọc mọi bảng và gọi mọi SP, nhưng **bị cấm INSERT/UPDATE/DELETE trực tiếp** — mọi thao tác ghi phải đi qua stored procedure. Viết câu `INSERT/UPDATE/DELETE` trong route sẽ nhận lỗi 229. Khôi phục DB từ file backup sẽ mất user `fitlife_app` → chạy lại đoạn lệnh trên.
 4. **Restart** dịch vụ SQL Server trong Services / Configuration Manager.
 
 ---

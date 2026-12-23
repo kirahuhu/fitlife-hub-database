@@ -142,10 +142,18 @@ PRINT N'  [OK] sp_XacNhanHoanTap (RB30).'
 :r sql/04_Procedures_Functions_Triggers/23_sp_DieuChuyenNV.sql
 PRINT N'  [OK] sp_DieuChuyenNV (RB38).'
 
+-- 7.7b Bài toán 3 đề cương - báo cáo không quét log gốc
+PRINT N'  [7.7b] Báo cáo tổng hợp (bài toán 3)...'
+:r sql/04_Procedures_Functions_Triggers/26_BaoCao_TongHop.sql
+
 -- 7.8 Fixes for Task 9 (minor fixes already applied in source)
 PRINT N'  [7.8] Task 9 minor fixes applied in source:'
 PRINT N'  [OK] sp_XacNhanHoanTap: ISNULL(SoBuoiConLai, 0) > 0 guard.'
 PRINT N'  [OK] sp_DieuChuyenNV: Full XACT_STATE=-1 handling in CATCH.'
+
+-- 7.9 Bảo mật: vai trò + phân quyền (chạy sau cùng, khi đã có đủ đối tượng)
+PRINT N'  [7.9] Security - roles & permissions...'
+:r sql/08_Security/01_Roles_Permissions.sql
 
 PRINT N'[OK] Phase 7 complete.'
 PRINT N''
