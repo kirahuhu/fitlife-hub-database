@@ -1,0 +1,30 @@
+08_Benchmark_BaoCao.sql - FitLifeHub_Benchmark - 24/12/2026 01:42 (chỉ giữ dòng nhãn, STATISTICS IO/TIME, kiểm tra khớp)
+BR-01 HOADON: Doanh thu theo CN tháng 11 - đọc HOADON (IX_HOADON_NgayLap)
+Table 'HOADON'. Scan count 1, logical reads 130
+CPU time = 0 ms,  elapsed time = 3 ms.
+BR-01 VIEW: Doanh thu theo CN tháng 11 - sp_BaoCao_DoanhThu (indexed view)
+CPU time = 0 ms, elapsed time = 5 ms.
+Table 'vw_DoanhThu_CN_Ngay'. Scan count 1, logical reads 2
+Table 'CHINHANH'. Scan count 1, logical reads 2
+CPU time = 0 ms,  elapsed time = 5 ms.
+BR-01 KIEM_TRA: So khớp tổng doanh thu tháng 11 (view phải bằng HOADON)
+HOADON = 23785810000 | VIEW = 23785810000 | KHOP
+BR-02 TRUC_TIEP: sp_BaoCao_CheckInKhungGio tháng 11 - chưa tổng hợp, đọc CHECKIN
+Table 'TONGHOP_CHECKIN_GIO'. Scan count 1, logical reads 52
+CPU time = 0 ms,  elapsed time = 2 ms.
+CPU time = 15 ms, elapsed time = 20 ms.
+Table 'CHINHANH'. Scan count 1, logical reads 2
+Table 'CHECKIN'. Scan count 9, logical reads 543
+CPU time = 157 ms,  elapsed time = 51 ms.
+CPU time = 172 ms,  elapsed time = 74 ms.
+BR-03: sp_TongHop_CheckIn cho 30 ngày tháng 11
+BR-03: 30 ngày: 324 ms (TB 10 ms/ngày), 6120 dòng tổng hợp
+BR-02 TONG_HOP: sp_BaoCao_CheckInKhungGio tháng 11 - đã tổng hợp
+Table 'TONGHOP_CHECKIN_GIO'. Scan count 1, logical reads 2
+CPU time = 4 ms, elapsed time = 4 ms.
+Table 'TONGHOP_CHECKIN_GIO'. Scan count 1, logical reads 52
+Table 'CHINHANH'. Scan count 1, logical reads 2
+CPU time = 0 ms,  elapsed time = 27 ms.
+CPU time = 16 ms,  elapsed time = 32 ms.
+BR-02 KIEM_TRA: So khớp số lượt tháng 11 (bảng tổng hợp phải bằng CHECKIN)
+CHECKIN = 85470 | TONGHOP = 85470 | KHOP

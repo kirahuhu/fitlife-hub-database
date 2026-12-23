@@ -148,6 +148,30 @@ Sửa `IX_CHECKIN_ChuaRa` (BM-11) có tác dụng phụ ở đường check-in/c
 
 ---
 
+### 4.3 Báo cáo tổng hợp – bài toán 3 (`08_Benchmark_BaoCao.sql`, đo 24/12/2026)
+
+Mục tiêu: báo cáo không quét log gốc. Có 2 cơ chế:
+- doanh thu dùng indexed view `vw_DoanhThu_CN_Ngay`;
+- check-in theo khung giờ dùng bảng tổng hợp `TONGHOP_CHECKIN_GIO`, do job ban đêm ghi.
+
+Mỗi phép đo chạy 2 lần, lấy lần 2. Log: `results/Benchmark_Results/Benchmark_BaoCao_20261224.txt`.
+
+| ID | Báo cáo (tháng 11, 12 chi nhánh) | Nguồn | Logical reads | CPU / elapsed (ms) | Kiểm tra số liệu |
+|---|---|---|---|---|---|
+| BR-01 | Doanh thu theo chi nhánh | HOADON qua `IX_HOADON_NgayLap` | 130 | 0 / 3 | |
+| BR-01 | Doanh thu theo chi nhánh | `sp_BaoCao_DoanhThu` → indexed view | **4** (view 2 + CHINHANH 2) | 0 / 5 | Tổng 23.785.810.000 = HOADON (**khớp**) |
+| BR-02 | Check-in theo ngày × giờ (6.120 dòng kết quả) | `sp_BaoCao_CheckInKhungGio`, chưa tổng hợp → đọc CHECKIN | CHECKIN 543 + CHINHANH 2 | 157–172 / 51–74 | |
+| BR-02 | Như trên | `sp_BaoCao_CheckInKhungGio`, đã tổng hợp → đọc TONGHOP_CHECKIN_GIO | **54** (TONGHOP 52 + CHINHANH 2), CHECKIN **0** | 0–16 / 27–32 | 85.470 lượt = CHECKIN (**khớp**) |
+| BR-03 | Job tổng hợp 1 ngày | `sp_TongHop_CheckIn` × 30 ngày | — | 324 ms cho 30 ngày, **TB 10 ms/ngày** | 6.120 dòng tổng hợp |
+
+**Nhận xét:**
+- **Doanh thu:** reads giảm từ 130 xuống 4 (32×). Thời gian ở quy mô 120.000 hóa đơn gần như không đổi (3 so với 5 ms; SP có `OPTION (RECOMPILE)` nên tốn thêm thời gian biên dịch). Lợi ích sẽ tăng theo số hóa đơn, vì view chỉ có 1 dòng cho mỗi (chi nhánh, ngày): 1.404 dòng thay cho 120.000.
+- **Check-in theo giờ:**
+  - Đọc bảng tổng hợp không chạm vào CHECKIN (0 reads) và CPU giảm khoảng 10 lần.
+  - Elapsed còn khoảng 30 ms chủ yếu là thời gian gửi 6.120 dòng kết quả về client.
+  - Khi đọc trực tiếp, CHECKIN chỉ tốn 543 reads vì optimizer dùng `IX_CHECKIN_CNVao` (hẹp) và chỉ đọc partition tháng 11. Nhờ vậy, ngay cả với ngày chưa tổng hợp (hôm nay), báo cáo vẫn nhanh.
+- **Chi phí đánh đổi:** job ban đêm mất khoảng 10 ms/ngày. Lệnh ghi CHECKIN không phải làm thêm việc gì, nên không ảnh hưởng tới yêu cầu < 50 ms của check-in.
+
 ## 5. Đo lại 2 số bất thường trong `results/Benchmark/Benchmark_Raw.txt`
 
 | Truy vấn cũ | Lần đo cũ (schema perf, 300k dòng) | Đo lại (bảng thật, 1.000.000 dòng) | Wait lớn nhất khi đo lại |
@@ -201,7 +225,8 @@ Kết nối `localhost` và chọn DB `FitLifeHub_Benchmark` (đã có sẵn d�
 | `BP-01_PARTITION.png` | Chọn toán tử Index Scan, bấm F4: **Actual Partition Count = 1**, Actual Partitions Accessed = 12 |
 | `BP-01_KHONG_PARTITION.png` | Clustered Index Seek trên `CHECKIN_KhongPartition`, không có thuộc tính partition |
 | `BP-06_PARTITION.png` | YEAR()/MONTH(): **Actual Partition Count = 14** (mất elimination) |
-| `M-02_Maintenance.png` | Kết quả `07_Benchmark_Maintenance.sql`: DELETE 1.052 ms / 52.913 KB so với TRUNCATE partition 0 ms / 63 KB, dòng "0 index không aligned" và dòng lỗi 3756 của index tạm |
+| `BR-01_VIEW.png`, `BR-02_TONG_HOP.png` | Tab Messages (STATISTICS IO): BR-01 chỉ đọc `vw_DoanhThu_CN_Ngay` (2) + `CHINHANH` (2), không đọc HOADON; BR-02 chỉ đọc `TONGHOP_CHECKIN_GIO` (52, thêm 2 để tìm ngày tổng hợp cuối) + `CHINHANH` (2), không đọc CHECKIN |
+| `M-02_Maintenance.png` | Kết quả `07_Benchmark_Maintenance.sql`: DELETE so với TRUNCATE partition, dòng "0 index không aligned" và dòng lỗi 3756 của index tạm. Ảnh là lần chạy riêng trong SSMS ngày 24/12: DELETE 910 ms / 52.913 KB, TRUNCATE 1 ms / 72 KB (bảng ở mục 4.1 là lần đo 23/12: 1.052 ms / 52.913 KB và 0 ms / 63 KB) |
 | `Validate_Data.png` | Kết quả `03_Validate_BenchData.sql`: số dòng ≥ 70k, phân bố 14 partition |
 
 > Chạy `07_Benchmark_Maintenance.sql` sẽ xóa tháng 01 trong DB benchmark. Chụp các ảnh khác trước, hoặc chạy lại `02_Generate_BenchData.sql` sau khi chụp.
