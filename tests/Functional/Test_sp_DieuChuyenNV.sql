@@ -130,15 +130,24 @@ BEGIN TRY
     IF (SELECT MaCN FROM dbo.QUANLYCN WHERE MaNV = @MaNV2) <> @MaCN_Cu2
         THROW 59992, N'Case 2: QUANLYCN bị cập nhật sai khi Kiêm nhiệm.', 1;
 
-    -- CONGTAC: dòng cũ NgayKT = NgayBD - 1, dòng mới LoaiPhanCong = 'Kiêm nhiệm'
+    -- CONGTAC: có dòng 'Kiêm nhiệm' mới đang mở
     IF NOT EXISTS (
         SELECT 1 FROM dbo.CONGTAC
         WHERE MaNV = @MaNV2 AND MaCN = @MaCN_Moi2 AND LoaiPhanCong = N'Kiêm nhiệm' AND NgayKT IS NULL
     )
         THROW 59993, N'Case 2: Dòng Kiêm nhiệm mới không tồn tại.', 1;
 
+    -- D2: dòng 'Chính' ở CN cũ vẫn mở, kết quả không báo kết thúc dòng nào
+    IF NOT EXISTS (
+        SELECT 1 FROM dbo.CONGTAC
+        WHERE MaNV = @MaNV2 AND MaCN = @MaCN_Cu2 AND LoaiPhanCong = N'Chính' AND NgayKT IS NULL
+    )
+        THROW 59994, N'Case 2: Kiêm nhiệm đã kết thúc sai dòng Chính.', 1;
+    IF EXISTS (SELECT 1 FROM @KQ2 WHERE NgayKT_Cu IS NOT NULL OR MaCN_Cu <> @MaCN_Cu2)
+        THROW 59995, N'Case 2: Kết quả trả về sai (NgayKT_Cu phải NULL, MaCN_Cu = CN Chính).', 1;
+
     ROLLBACK TRANSACTION;
-    PRINT N'Case 2 PASS: Điều chuyển NV0002 CN002 -> CN003 (Kiêm nhiệm), QUANLYCN không đổi.';
+    PRINT N'Case 2 PASS: NV0002 kiêm nhiệm CN003, dòng Chính CN002 giữ nguyên, QUANLYCN không đổi (D2).';
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
@@ -399,6 +408,25 @@ BEGIN CATCH
     IF @@TRANCOUNT <> 0
         THROW 59998, N'Case 11: SP để lại transaction mở sau lỗi.', 1;
     PRINT N'Case 11 PASS: NgayBD mới trước NgayBD công tác cũ -> 64008, không để lại transaction.';
+END CATCH;
+GO
+
+-- =====================================================================
+-- Case 12: Kiêm nhiệm tại chính chi nhánh đang làm 'Chính' -> 64005 (D2)
+-- =====================================================================
+DECLARE @MaCN12 CHAR(5), @NgayBD12 DATE = DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE));
+SELECT @MaCN12 = MaCN FROM dbo.CONGTAC
+WHERE MaNV = N'NV0002' AND NgayKT IS NULL AND LoaiPhanCong = N'Chính';
+BEGIN TRY
+    EXEC dbo.sp_DieuChuyenNV
+        @MaNV = N'NV0002', @MaCN_Moi = @MaCN12, @NgayBD = @NgayBD12, @LoaiPhanCong = N'Kiêm nhiệm';
+    THROW 59997, N'Case 12: Kỳ vọng lỗi 64005 nhưng SP đã thành công.', 1;
+END TRY
+BEGIN CATCH
+    IF ERROR_NUMBER() <> 64005 THROW;
+    IF @@TRANCOUNT <> 0
+        THROW 59998, N'Case 12: SP để lại transaction mở sau lỗi.', 1;
+    PRINT N'Case 12 PASS: Kiêm nhiệm tại chi nhánh đang làm Chính -> 64005.';
 END CATCH;
 GO
 
