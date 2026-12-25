@@ -115,7 +115,7 @@ router.get('/right', async (req, res, next) => {
     if (!maHV) {
       return res.status(400).json({
         ok: false,
-        error: { type: 'VALIDATION_ERROR', message: 'Vui lòng nhập MaHV.' },
+        error: { type: 'VALIDATION_ERROR', message: 'Vui lòng chọn hội viên.' },
       });
     }
 
@@ -148,7 +148,7 @@ router.post('/', async (req, res, next) => {
     if (!maHV || !maCN) {
       return res.status(400).json({
         ok: false,
-        error: { type: 'VALIDATION_ERROR', message: 'Vui lòng nhập đầy đủ MaHV và MaCN.' },
+        error: { type: 'VALIDATION_ERROR', message: 'Vui lòng chọn đầy đủ hội viên và chi nhánh.' },
       });
     }
 
@@ -177,7 +177,7 @@ router.post('/checkout', async (req, res, next) => {
     if (!maHV) {
       return res.status(400).json({
         ok: false,
-        error: { type: 'VALIDATION_ERROR', message: 'Vui lòng nhập MaHV để check-out.' },
+        error: { type: 'VALIDATION_ERROR', message: 'Vui lòng chọn hội viên cần check-out.' },
       });
     }
 

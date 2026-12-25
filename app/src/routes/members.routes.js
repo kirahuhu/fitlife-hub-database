@@ -237,6 +237,79 @@ router.delete('/:maHV', async (req, res, next) => {
   }
 });
 
+// GET /api/members/lookup?q=&maHV=&limit=30&includePackages=0|1
+// Tim kiem hoi vien truc tiep tu server cho o chon o trang Hoa don va Check-in
+router.get('/lookup', async (req, res, next) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const maHV = String(req.query.maHV || '').trim();
+    const includePackages = String(req.query.includePackages || '0') === '1';
+    const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 30));
+
+    const pool = await getPool();
+    const request = pool
+      .request()
+      .input('Limit', sql.Int, limit)
+      .input('MaHV', sql.Char(10), maHV || null)
+      .input('Q', sql.NVarChar(100), q ? `%${q}%` : null);
+
+    const baseQuery = includePackages
+      ? `
+        WITH Matched AS (
+          SELECT TOP (@Limit)
+            h.MaHV, h.HoTen, h.SoDT, h.TrangThai, h.HangTV, h.DiemLoyalty, h.MaThe
+          FROM dbo.HOIVIEN h
+          WHERE (@MaHV IS NOT NULL AND h.MaHV = @MaHV)
+             OR (
+               @MaHV IS NULL AND (
+                 @Q IS NULL
+                 OR h.MaHV LIKE @Q
+                 OR h.HoTen LIKE @Q
+                 OR h.SoDT LIKE @Q
+                 OR h.MaThe LIKE @Q
+               )
+             )
+          ORDER BY CASE WHEN h.TrangThai = N'Đang hoạt động' THEN 0 ELSE 1 END, h.MaHV
+        )
+        SELECT
+          m.*,
+          ISNULL(pk.SoGoiHoatDong, 0) AS SoGoiHoatDong
+        FROM Matched m
+        OUTER APPLY (
+          SELECT COUNT(*) AS SoGoiHoatDong
+          FROM dbo.DANGKYGOI k
+          WHERE k.MaHV = m.MaHV
+            AND k.TrangThai = N'Đang hoạt động'
+        ) pk
+        ORDER BY CASE WHEN m.TrangThai = N'Đang hoạt động' THEN 0 ELSE 1 END, m.MaHV
+      `
+      : `
+        SELECT TOP (@Limit)
+          h.MaHV, h.HoTen, h.SoDT, h.TrangThai, h.HangTV, h.DiemLoyalty, h.MaThe
+        FROM dbo.HOIVIEN h
+        WHERE (@MaHV IS NOT NULL AND h.MaHV = @MaHV)
+           OR (
+             @MaHV IS NULL AND (
+               @Q IS NULL
+               OR h.MaHV LIKE @Q
+               OR h.HoTen LIKE @Q
+               OR h.SoDT LIKE @Q
+               OR h.MaThe LIKE @Q
+             )
+           )
+        ORDER BY CASE WHEN h.TrangThai = N'Đang hoạt động' THEN 0 ELSE 1 END, h.MaHV
+      `;
+
+    const result = await request.query(baseQuery);
+    res.json({
+      ok: true,
+      data: result.recordset.map(trimRow),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/members/:maHV - Chi tiet 1 hoi vien + goi dich vu + hoa don & check-in gan day
 router.get('/:maHV', async (req, res, next) => {
   try {

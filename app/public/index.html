@@ -110,6 +110,23 @@
           type="button"
           class="nav-item"
           role="tab"
+          id="tab-btn-staff"
+          aria-selected="false"
+          aria-controls="panel-staff"
+          data-tab="staff"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <polyline points="16 11 18 13 22 9" />
+          </svg>
+          <span>Điều chuyển nhân sự</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-item"
+          role="tab"
           id="tab-btn-stats"
           aria-selected="false"
           aria-controls="panel-stats"
@@ -931,11 +948,12 @@
                     <th>HLV / Chi nhánh</th>
                     <th>Ngày giờ tập</th>
                     <th>Trạng thái</th>
+                    <th class="num">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody id="ptBookingsBody">
                   <tr>
-                    <td colspan="5" class="table-state">Đang tải lịch hẹn PT...</td>
+                    <td colspan="6" class="table-state">Đang tải lịch hẹn PT...</td>
                   </tr>
                 </tbody>
               </table>
@@ -1017,6 +1035,227 @@
                 </tr>
               </tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: DIEU CHUYEN NHAN SU ==================== -->
+      <section id="panel-staff" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-staff" hidden>
+        <header class="page-header">
+          <div>
+            <div class="freq-tag freq-low">Quản trị nhân sự</div>
+            <h1 class="page-title">ĐIỀU CHUYỂN NHÂN VIÊN &amp; LỊCH SỬ CÔNG TÁC</h1>
+            <p class="page-subtitle">Điều chuyển chi nhánh chính, phân công kiêm nhiệm và theo dõi đầy đủ lịch sử công tác nhân viên</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnReloadStaff" type="button" class="btn btn-secondary">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+              <span>Làm mới</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="kpi-strip kpi-strip-3" aria-label="Tổng quan nhân sự">
+          <div class="kpi-card">
+            <div class="kpi-label">TỔNG NHÂN VIÊN</div>
+            <div id="kpiStaffTotal" class="kpi-value">--</div>
+            <div class="kpi-sub">Toàn hệ thống FitLife Hub</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">ĐANG KIÊM NHIỆM</div>
+            <div id="kpiStaffConcurrent" class="kpi-value text-primary">--</div>
+            <div class="kpi-sub">Nhân viên làm thêm chi nhánh phụ</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">CHI NHÁNH HOẠT ĐỘNG</div>
+            <div id="kpiStaffBranches" class="kpi-value text-accent">--</div>
+            <div class="kpi-sub">Đơn vị tiếp nhận điều chuyển</div>
+          </div>
+        </div>
+
+        <div class="checkin-workspace-grid">
+          <!-- Left: Transfer Form -->
+          <div class="surface-card checkin-card">
+            <div class="block-head">
+              <h2 class="block-title">1. Điều chuyển / Phân công kiêm nhiệm</h2>
+            </div>
+
+            <form id="staffTransferForm" class="form-grid" novalidate>
+              <div class="field">
+                <label>Nhân viên</label>
+                <div id="comboStaffMaNV" class="combo-root"></div>
+              </div>
+
+              <div id="staffCurrentInfo" class="staff-current-box">
+                Chọn nhân viên để xem chi nhánh công tác hiện tại.
+              </div>
+
+              <div class="field">
+                <label>Chi nhánh mới</label>
+                <div id="comboStaffMaCN" class="combo-root"></div>
+              </div>
+
+              <div class="form-grid form-grid-2">
+                <div class="field">
+                  <label for="staffNgayBD">Ngày bắt đầu *</label>
+                  <input id="staffNgayBD" type="date" required />
+                </div>
+                <div class="field">
+                  <label for="staffLoaiPhanCong">Hình thức phân công *</label>
+                  <select id="staffLoaiPhanCong" required>
+                    <option value="Chính">Chính (chuyển chi nhánh chính)</option>
+                    <option value="Kiêm nhiệm">Kiêm nhiệm (giữ nguyên chi nhánh chính)</option>
+                  </select>
+                </div>
+              </div>
+
+              <p id="staffModeHint" class="item-note">
+                Điều chuyển Chính sẽ kết thúc đợt công tác chính cũ vào ngày liền trước và chuyển nhân viên sang chi nhánh mới.
+              </p>
+
+              <div class="actions">
+                <button id="btnSubmitTransfer" type="submit" class="btn btn-primary">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="17 1 21 5 17 9" />
+                    <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                    <polyline points="7 23 3 19 7 15" />
+                    <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                  </svg>
+                  <span>Xác nhận điều chuyển</span>
+                </button>
+              </div>
+            </form>
+
+            <div id="staffResultBox" class="result-box hidden" role="status" aria-live="polite">
+              <div class="result-header">
+                <span id="staffResultTitle">Kết quả</span>
+                <span id="staffResultCode" class="code-pill"></span>
+              </div>
+              <p id="staffResultMessage" class="result-message"></p>
+            </div>
+          </div>
+
+          <!-- Right: Staff Directory with Current Assignments -->
+          <div class="surface-card card-pad active-gym-card">
+            <div class="block-head">
+              <h2 class="block-title">2. Danh sách nhân viên &amp; Công tác hiện tại</h2>
+              <div class="staff-dir-controls">
+                <select id="staffDirectoryRole" class="compact-select" aria-label="Lọc danh sách nhân viên theo chức vụ">
+                  <option value="">Tất cả chức vụ</option>
+                </select>
+                <input id="staffDirectorySearch" type="search" class="compact-input staff-dir-search" placeholder="Tìm tên, mã NV..." aria-label="Tìm nhân viên" />
+              </div>
+            </div>
+
+            <div class="table-wrap staff-dir-table-wrap">
+              <table class="data-table compact-table" aria-label="Danh sách nhân viên">
+                <thead>
+                  <tr>
+                    <th>Nhân viên</th>
+                    <th>Chức vụ</th>
+                    <th>Chi nhánh chính</th>
+                    <th>Kiêm nhiệm</th>
+                  </tr>
+                </thead>
+                <tbody id="staffDirectoryBody">
+                  <tr><td colspan="4" class="table-state">Đang tải danh sách nhân viên...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom: Work History (Toolbar + Table + Pagination like Members) -->
+        <div class="toolbar-card">
+          <div class="search-row">
+            <div class="search-field">
+              <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                id="histSearchInput"
+                type="search"
+                placeholder="Tìm theo tên nhân viên, mã NV, chức vụ hoặc chi nhánh..."
+                autocomplete="off"
+                aria-label="Tìm kiếm lịch sử công tác"
+              />
+              <button id="btnClearHistSearch" type="button" class="search-clear hidden" aria-label="Xóa từ khóa tìm kiếm">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="select-wrap">
+              <label for="histFilterBranch" class="sr-only">Lọc theo chi nhánh</label>
+              <select id="histFilterBranch" aria-label="Lọc theo chi nhánh">
+                <option value="">Tất cả chi nhánh</option>
+              </select>
+            </div>
+
+            <div class="select-wrap">
+              <label for="histFilterType" class="sr-only">Lọc theo hình thức phân công</label>
+              <select id="histFilterType" aria-label="Lọc theo hình thức phân công">
+                <option value="">Tất cả hình thức</option>
+                <option value="Chính">Chính</option>
+                <option value="Kiêm nhiệm">Kiêm nhiệm</option>
+              </select>
+            </div>
+
+            <div class="select-wrap">
+              <label for="histFilterStatus" class="sr-only">Lọc theo trạng thái công tác</label>
+              <select id="histFilterStatus" aria-label="Lọc theo trạng thái công tác">
+                <option value="">Tất cả trạng thái</option>
+                <option value="active">Đang công tác</option>
+                <option value="ended">Đã kết thúc</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div id="histRoleChips" class="chip-list" role="group" aria-label="Lọc lịch sử công tác theo chức vụ">
+              <button type="button" class="chip is-active" data-role="">Tất cả chức vụ</button>
+            </div>
+            <div id="staffHistoryCountBadge" class="result-count" aria-live="polite">Đang tải...</div>
+          </div>
+        </div>
+
+        <div class="surface-card table-card">
+          <div class="table-card-head">
+            <h2 class="block-title">3. Lịch sử công tác</h2>
+            <span id="staffHistoryScope" class="mini-count">Toàn hệ thống</span>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table" aria-label="Bảng lịch sử công tác nhân viên">
+              <thead>
+                <tr>
+                  <th>Mã NV</th>
+                  <th>Nhân viên</th>
+                  <th>Chức vụ</th>
+                  <th>Chi nhánh</th>
+                  <th>Hình thức</th>
+                  <th>Ngày bắt đầu</th>
+                  <th>Ngày kết thúc</th>
+                </tr>
+              </thead>
+              <tbody id="staffHistoryBody">
+                <tr><td colspan="7" class="table-state">Đang tải lịch sử công tác...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pagination-bar" aria-label="Phân trang lịch sử công tác">
+            <div id="staffHistPageInfo" class="pagination-info">Trang 1 / 1</div>
+            <div class="pagination-controls">
+              <button id="btnStaffHistPrev" type="button" class="btn btn-outline btn-sm" disabled>Trang trước</button>
+              <button id="btnStaffHistNext" type="button" class="btn btn-outline btn-sm" disabled>Trang sau</button>
+            </div>
           </div>
         </div>
       </section>
@@ -1128,11 +1367,10 @@
                     <th>Khung giờ</th>
                     <th>Chi nhánh</th>
                     <th class="num">Lượt vào</th>
-                    <th class="num">Hội viên</th>
                   </tr>
                 </thead>
                 <tbody id="statsCiTableBody">
-                  <tr><td colspan="4" class="table-state">Đang tải...</td></tr>
+                  <tr><td colspan="3" class="table-state">Đang tải...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1473,7 +1711,52 @@
     </form>
   </dialog>
 
+  <!-- Modal Xác nhận hoàn thành buổi PT -->
+  <dialog id="ptCompleteModal" class="app-modal app-modal-sm" aria-labelledby="ptCompleteTitle">
+    <form id="ptCompleteForm" class="modal-card" novalidate>
+      <div class="modal-head">
+        <h2 id="ptCompleteTitle" class="block-title">Xác nhận hoàn thành buổi tập PT</h2>
+        <button id="btnClosePtCompleteModal" type="button" class="icon-btn" aria-label="Đóng hộp thoại">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <p id="ptCompleteSummary" class="card-sub-note">--</p>
+
+      <div class="field">
+        <label for="ptCompleteScore">Điểm đánh giá buổi tập (1 đến 5 sao) *</label>
+        <div id="ptRatingPicker" class="rating-picker" role="radiogroup" aria-label="Chọn điểm đánh giá từ 1 đến 5">
+          <button type="button" class="rating-btn" data-score="1">1 ★</button>
+          <button type="button" class="rating-btn" data-score="2">2 ★</button>
+          <button type="button" class="rating-btn" data-score="3">3 ★</button>
+          <button type="button" class="rating-btn" data-score="4">4 ★</button>
+          <button type="button" class="rating-btn is-active" data-score="5">5 ★</button>
+        </div>
+        <input id="ptCompleteScore" type="hidden" value="5" />
+      </div>
+
+      <p class="item-note">Sau khi xác nhận, số buổi còn lại của gói PT 1-1 sẽ tự động giảm 1 buổi và ghi nhận hoa hồng cho huấn luyện viên.</p>
+
+      <div id="ptCompleteError" class="result-box error hidden" role="status" aria-live="polite">
+        <div class="result-header">
+          <span>Không thể xác nhận hoàn tập</span>
+          <span id="ptCompleteErrorCode" class="code-pill"></span>
+        </div>
+        <p id="ptCompleteErrorMsg" class="result-message"></p>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btnCancelPtCompleteModal" type="button" class="btn btn-outline">Đóng</button>
+        <button id="btnSavePtCompleteModal" type="submit" class="btn btn-accent">Xác nhận hoàn tập</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="/app.js"></script>
+  <script src="/staff.js"></script>
   <script src="/analytics.js"></script>
 </body>
 </html>

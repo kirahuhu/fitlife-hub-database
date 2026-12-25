@@ -57,7 +57,8 @@ function formatDate(val) {
   if (!val) return '—';
   const d = new Date(val);
   if (Number.isNaN(d.getTime())) return String(val);
-  return d.toLocaleDateString('vi-VN');
+  // SQL Server tra gio dia phuong nhung driver gan nhan UTC -> hien thi theo UTC de khong bi lech +7h
+  return d.toLocaleDateString('vi-VN', { timeZone: 'UTC' });
 }
 
 function formatDateTime(val) {
@@ -65,6 +66,7 @@ function formatDateTime(val) {
   const d = new Date(val);
   if (Number.isNaN(d.getTime())) return String(val);
   return d.toLocaleString('vi-VN', {
+    timeZone: 'UTC',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -112,19 +114,40 @@ function createEl(tag, className, text) {
 const allCombos = [];
 
 class SearchableSelect {
-  constructor(container, { placeholder = 'Chọn...', searchPlaceholder = 'Gõ để tìm...', onChange = null } = {}) {
+  constructor(
+    container,
+    {
+      placeholder = 'Chọn...',
+      searchPlaceholder = 'Gõ để tìm...',
+      onChange = null,
+      remoteSearch = null,
+      allowEmpty = false,
+    } = {}
+  ) {
     this.container = container;
+    this.allowEmpty = allowEmpty;
     this.placeholder = placeholder;
     this.searchPlaceholder = searchPlaceholder;
     this.onChange = onChange;
+    this.remoteSearch = remoteSearch;
     this.options = [];
     this.filtered = [];
     this.value = '';
+    this.selectedOption = null;
     this.isOpen = false;
     this.highlightIndex = -1;
+    this._searchTimer = null;
+    this._searchSeq = 0;
 
     this._buildDom();
     allCombos.push(this);
+  }
+
+  _normalizeOption(o) {
+    return {
+      ...o,
+      _search: normalizeText(`${o.label || ''} ${o.sub || ''} ${o.badge || ''} ${o.searchText || ''} ${o.value || ''}`),
+    };
   }
 
   _buildDom() {
@@ -204,18 +227,22 @@ class SearchableSelect {
   }
 
   setOptions(options, preferredValue = null) {
-    this.options = options.map((o) => ({
-      ...o,
-      _search: normalizeText(`${o.label || ''} ${o.sub || ''} ${o.badge || ''} ${o.searchText || ''} ${o.value || ''}`),
-    }));
+    this.options = options.map((o) => this._normalizeOption(o));
 
     const candidate = preferredValue !== null ? preferredValue : this.value;
-    if (this.options.some((o) => o.value === candidate)) {
+    const matchInList = this.options.find((o) => o.value === candidate);
+    if (matchInList) {
       this.value = candidate;
-    } else if (this.options.length > 0) {
+      this.selectedOption = matchInList;
+    } else if (candidate && this.selectedOption && this.selectedOption.value === candidate) {
+      this.value = candidate;
+      this.options.unshift(this.selectedOption);
+    } else if (this.options.length > 0 && !this.allowEmpty) {
       this.value = this.options[0].value;
+      this.selectedOption = this.options[0];
     } else {
       this.value = '';
+      this.selectedOption = null;
     }
 
     this._renderTrigger();
@@ -224,11 +251,35 @@ class SearchableSelect {
     }
   }
 
-  setValue(val, triggerChange = false) {
-    if (!this.options.some((o) => o.value === val)) return false;
-    this.value = val;
+  selectOption(opt, triggerChange = false) {
+    if (!opt || opt.value === undefined || opt.value === null) return false;
+    const norm = this._normalizeOption(opt);
+    const changed = norm.value !== this.value;
+    this.value = norm.value;
+    this.selectedOption = norm;
+
+    const existingIdx = this.options.findIndex((o) => o.value === norm.value);
+    if (existingIdx >= 0) {
+      this.options[existingIdx] = norm;
+    } else {
+      this.options.unshift(norm);
+    }
+
     this._renderTrigger();
-    if (triggerChange && this.onChange) {
+    if (triggerChange && changed && this.onChange) {
+      this.onChange(this.value);
+    }
+    return true;
+  }
+
+  setValue(val, triggerChange = false) {
+    const found = this.options.find((o) => o.value === val);
+    if (!found) return false;
+    const changed = val !== this.value;
+    this.value = val;
+    this.selectedOption = found;
+    this._renderTrigger();
+    if (triggerChange && changed && this.onChange) {
       this.onChange(this.value);
     }
     return true;
@@ -253,13 +304,45 @@ class SearchableSelect {
 
   close() {
     this.isOpen = false;
+    clearTimeout(this._searchTimer);
     this.container.classList.remove('is-open');
     this.popover.classList.add('hidden');
     this.trigger.setAttribute('aria-expanded', 'false');
   }
 
   _filter(rawQuery) {
-    const q = normalizeText(rawQuery);
+    const trimmed = String(rawQuery || '').trim();
+    clearTimeout(this._searchTimer);
+
+    if (this.remoteSearch) {
+      const seq = ++this._searchSeq;
+      if (!trimmed && this.options.length > 0) {
+        this.filtered = [...this.options];
+        const selectedIdx = this.filtered.findIndex((o) => o.value === this.value);
+        this.highlightIndex = selectedIdx >= 0 ? selectedIdx : this.filtered.length ? 0 : -1;
+        this._renderList();
+        return;
+      }
+
+      this.listEl.replaceChildren(createEl('div', 'combo-empty', 'Đang tìm kiếm trên hệ thống...'));
+      this._searchTimer = setTimeout(async () => {
+        try {
+          const remoteList = await this.remoteSearch(trimmed);
+          if (seq !== this._searchSeq || !this.isOpen) return;
+          this.filtered = (remoteList || []).map((o) => this._normalizeOption(o));
+          const selectedIdx = this.filtered.findIndex((o) => o.value === this.value);
+          this.highlightIndex = selectedIdx >= 0 ? selectedIdx : this.filtered.length ? 0 : -1;
+          this._renderList();
+        } catch {
+          if (seq !== this._searchSeq || !this.isOpen) return;
+          this.filtered = [];
+          this.listEl.replaceChildren(createEl('div', 'combo-empty', 'Không thể tải kết quả tìm kiếm.'));
+        }
+      }, 220);
+      return;
+    }
+
+    const q = normalizeText(trimmed);
     this.filtered = q ? this.options.filter((o) => o._search.includes(q)) : [...this.options];
     const selectedIdx = this.filtered.findIndex((o) => o.value === this.value);
     this.highlightIndex = selectedIdx >= 0 ? selectedIdx : this.filtered.length ? 0 : -1;
@@ -310,7 +393,17 @@ class SearchableSelect {
 
   _choose(val, emitChange) {
     const changed = val !== this.value;
+    const picked =
+      this.filtered.find((o) => o.value === val) ||
+      this.options.find((o) => o.value === val) ||
+      this.selectedOption;
     this.value = val;
+    if (picked) {
+      this.selectedOption = picked;
+      if (!this.options.some((o) => o.value === picked.value)) {
+        this.options.unshift(picked);
+      }
+    }
     this._renderTrigger();
     this.close();
     this.trigger.focus();
@@ -320,7 +413,9 @@ class SearchableSelect {
   }
 
   _renderTrigger() {
-    const found = this.options.find((o) => o.value === this.value);
+    const found =
+      this.options.find((o) => o.value === this.value) ||
+      (this.selectedOption && this.selectedOption.value === this.value ? this.selectedOption : null);
     if (!found) {
       this.triggerText.textContent = this.placeholder;
       this.triggerText.classList.add('combo-trigger-placeholder');
@@ -330,6 +425,8 @@ class SearchableSelect {
     this.triggerText.classList.remove('combo-trigger-placeholder');
   }
 }
+
+window.SearchableSelect = SearchableSelect;
 
 document.addEventListener('click', (e) => {
   for (const combo of allCombos) {
@@ -346,6 +443,7 @@ const tabPanels = {
   invoices: document.getElementById('panel-invoices'),
   checkin: document.getElementById('panel-checkin'),
   pt: document.getElementById('panel-pt'),
+  staff: document.getElementById('panel-staff'),
   stats: document.getElementById('panel-stats'),
   perf: document.getElementById('panel-perf'),
 };
@@ -485,10 +583,81 @@ const resultTitle = document.getElementById('resultTitle');
 const resultCode = document.getElementById('resultCode');
 const resultMessage = document.getElementById('resultMessage');
 
+/* ==================== MEMBER LOOKUP HELPERS (SERVER-SIDE) ==================== */
+function mapInvoiceMemberOption(m) {
+  return {
+    value: m.MaHV,
+    label: m.HoTen || m.MaHV,
+    triggerLabel: m.SoDT ? `${m.HoTen} (${m.SoDT})` : `${m.HoTen || m.MaHV} (${m.MaHV})`,
+    sub: `${m.MaHV}${m.SoDT ? ` · SĐT: ${m.SoDT}` : ''}${m.HangTV ? ` · Hạng ${m.HangTV}` : ''}`,
+    badge: m.TrangThai === 'Đang hoạt động' ? 'Hoạt động' : m.TrangThai || '',
+    badgeClass: m.TrangThai === 'Đang hoạt động' ? 'is-accent' : 'is-muted',
+    searchText: `${m.MaHV} ${m.HoTen || ''} ${m.SoDT || ''} ${m.MaThe || ''}`,
+  };
+}
+
+function mapCheckInMemberOption(m) {
+  const pkgCount = Number(m.SoGoiHoatDong || 0);
+  const hasPkgInfo = m.SoGoiHoatDong !== undefined && m.SoGoiHoatDong !== null;
+  return {
+    value: m.MaHV,
+    label: m.HoTen || m.MaHV,
+    triggerLabel: m.SoDT ? `${m.HoTen} (${m.SoDT})` : `${m.HoTen || m.MaHV} (${m.MaHV})`,
+    sub: `${m.MaHV}${m.SoDT ? ` · SĐT: ${m.SoDT}` : ''}`,
+    badge: hasPkgInfo ? (pkgCount > 0 ? `${pkgCount} gói` : 'Chưa có gói') : m.TrangThai || '',
+    badgeClass: hasPkgInfo ? (pkgCount > 0 ? 'is-accent' : 'is-muted') : m.TrangThai === 'Đang hoạt động' ? 'is-accent' : 'is-muted',
+    searchText: `${m.MaHV} ${m.HoTen || ''} ${m.SoDT || ''} ${m.MaThe || ''}`,
+  };
+}
+
+async function lookupMembersFromServer(query, { includePackages = false, maHV = '', limit = 30 } = {}) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (maHV) params.set('maHV', maHV);
+  else if (query) params.set('q', query);
+  if (includePackages) params.set('includePackages', '1');
+  const { body } = await fetchJson(`/api/members/lookup?${params.toString()}`);
+  return body.ok ? body.data || [] : [];
+}
+
+async function selectMemberInCombo(combo, maHV, knownMember = null, mode = 'invoice') {
+  if (!maHV) return;
+  const mapper = mode === 'checkin' ? mapCheckInMemberOption : mapInvoiceMemberOption;
+
+  if (knownMember && knownMember.MaHV === maHV) {
+    combo.selectOption(mapper(knownMember));
+  } else if (!combo.setValue(maHV)) {
+    // Khong giu nguoi cu trong khi doi server tra ve
+    combo.selectOption({
+      value: maHV,
+      label: maHV,
+      triggerLabel: `${maHV} (Đang tải...)`,
+      sub: maHV,
+    });
+  }
+
+  try {
+    const rows = await lookupMembersFromServer('', {
+      maHV,
+      includePackages: mode === 'checkin',
+      limit: 1,
+    });
+    if (rows[0]) {
+      combo.selectOption(mapper(rows[0]));
+    }
+  } catch {
+    // Giu lua chon hien tai neu mang tam loi
+  }
+}
+
 /* ==================== INIT SEARCHABLE SELECTS ==================== */
 const comboInvMaHV = new SearchableSelect(document.getElementById('comboInvMaHV'), {
-  placeholder: 'Chọn hội viên...',
-  searchPlaceholder: 'Tìm tên, SĐT hoặc mã hội viên...',
+  placeholder: 'Gõ tên hoặc SĐT để chọn hội viên...',
+  searchPlaceholder: 'Gõ tên, SĐT, mã HV hoặc mã thẻ để tìm...',
+  allowEmpty: true,
+  remoteSearch: async (q) => {
+    const rows = await lookupMembersFromServer(q, { includePackages: false, limit: 30 });
+    return rows.map(mapInvoiceMemberOption);
+  },
 });
 
 const comboInvMaCN = new SearchableSelect(document.getElementById('comboInvMaCN'), {
@@ -509,8 +678,13 @@ const comboInvItem = new SearchableSelect(document.getElementById('comboInvItem'
 });
 
 const comboCiMaHV = new SearchableSelect(document.getElementById('comboCiMaHV'), {
-  placeholder: 'Chọn hội viên...',
-  searchPlaceholder: 'Tìm tên, SĐT hoặc mã hội viên...',
+  placeholder: 'Gõ tên hoặc SĐT để chọn hội viên...',
+  searchPlaceholder: 'Gõ tên, SĐT, mã HV hoặc mã thẻ để tìm...',
+  allowEmpty: true,
+  remoteSearch: async (q) => {
+    const rows = await lookupMembersFromServer(q, { includePackages: true, limit: 30 });
+    return rows.map(mapCheckInMemberOption);
+  },
 });
 
 const comboCiMaCN = new SearchableSelect(document.getElementById('comboCiMaCN'), {
@@ -1081,14 +1255,14 @@ btnReloadMembers.addEventListener('click', loadMembers);
 
 btnQuickCheckIn.addEventListener('click', () => {
   if (state.selectedMaHV) {
-    comboCiMaHV.setValue(state.selectedMaHV);
+    selectMemberInCombo(comboCiMaHV, state.selectedMaHV, state.selectedMemberData, 'checkin');
   }
   switchTab('checkin');
 });
 
 btnQuickInvoice.addEventListener('click', () => {
   if (state.selectedMaHV) {
-    comboInvMaHV.setValue(state.selectedMaHV);
+    selectMemberInCombo(comboInvMaHV, state.selectedMaHV, state.selectedMemberData, 'invoice');
   }
   switchTab('invoices');
 });
@@ -1104,7 +1278,7 @@ function showInvoiceResult({ ok, title, codeText, message }) {
 }
 
 async function loadInvoiceCatalog(requestedMaCN = '') {
-  const prevMaHV = comboInvMaHV.getValue() || state.selectedMaHV || '';
+  const prevMaHV = comboInvMaHV.getValue() || '';
   const prevMaNV = comboInvMaNV.getValue() || '';
   const query = requestedMaCN ? `?maCN=${encodeURIComponent(requestedMaCN)}` : '';
 
@@ -1130,15 +1304,7 @@ async function loadInvoiceCatalog(requestedMaCN = '') {
     );
 
     comboInvMaHV.setOptions(
-      state.catalog.members.map((m) => ({
-        value: m.MaHV,
-        label: m.HoTen,
-        triggerLabel: `${m.HoTen} (${m.SoDT})`,
-        sub: `${m.MaHV} · SĐT: ${m.SoDT} · Hạng ${m.HangTV}`,
-        badge: m.TrangThai === 'Đang hoạt động' ? 'Hoạt động' : m.TrangThai,
-        badgeClass: m.TrangThai === 'Đang hoạt động' ? 'is-accent' : 'is-muted',
-        searchText: `${m.MaHV} ${m.HoTen} ${m.SoDT}`,
-      })),
+      state.catalog.members.map(mapInvoiceMemberOption),
       prevMaHV
     );
 
@@ -1366,6 +1532,16 @@ function updateCartTotals() {
 }
 
 async function submitInvoice() {
+  if (!comboInvMaHV.getValue()) {
+    showInvoiceResult({
+      ok: false,
+      title: 'Chưa chọn hội viên',
+      codeText: '',
+      message: 'Vui lòng chọn hội viên cần lập hóa đơn trước khi xác nhận.',
+    });
+    return;
+  }
+
   const payload = {
     maHV: comboInvMaHV.getValue(),
     maNV: comboInvMaNV.getValue(),
@@ -1709,7 +1885,8 @@ payInvoiceForm.addEventListener('submit', async (e) => {
 
 btnGoCheckInAfterPay.addEventListener('click', () => {
   const inv = state.selectedInvoiceData?.invoice;
-  if (inv?.MaHV) comboCiMaHV.setValue(inv.MaHV);
+  const mem = state.selectedInvoiceData?.member;
+  if (inv?.MaHV) selectMemberInCombo(comboCiMaHV, inv.MaHV, mem, 'checkin');
   if (inv?.MaCN) comboCiMaCN.setValue(inv.MaCN);
   switchTab('checkin');
 });
@@ -1818,16 +1995,8 @@ async function loadCheckInMeta() {
     );
 
     comboCiMaHV.setOptions(
-      body.data.members.map((m) => ({
-        value: m.MaHV,
-        label: m.HoTen,
-        triggerLabel: `${m.HoTen} (${m.SoDT})`,
-        sub: `${m.MaHV} · SĐT: ${m.SoDT}`,
-        badge: m.SoGoiHoatDong > 0 ? `${m.SoGoiHoatDong} gói` : 'Chưa có gói',
-        badgeClass: m.SoGoiHoatDong > 0 ? 'is-accent' : 'is-muted',
-        searchText: `${m.MaHV} ${m.HoTen} ${m.SoDT}`,
-      })),
-      prevHV || body.data.members[0]?.MaHV || ''
+      body.data.members.map(mapCheckInMemberOption),
+      prevHV || ''
     );
   } catch {
     // Bo qua loi tam thoi
@@ -1997,8 +2166,20 @@ function handleCheckInApiResponse(actionName, body) {
   });
 }
 
+function requireCheckInMember() {
+  if (comboCiMaHV.getValue()) return true;
+  showResult({
+    ok: false,
+    title: 'Chưa chọn hội viên',
+    codeText: '',
+    message: 'Vui lòng gõ tên hoặc số điện thoại để chọn hội viên trước.',
+  });
+  return false;
+}
+
 checkinForm.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (!requireCheckInMember()) return;
   try {
     const { body } = await fetchJson('/api/checkin', {
       method: 'POST',
@@ -2024,6 +2205,7 @@ checkinForm.addEventListener('submit', async (e) => {
 });
 
 btnCheckRight.addEventListener('click', async () => {
+  if (!requireCheckInMember()) return;
   const params = new URLSearchParams({
     maHV: comboCiMaHV.getValue(),
     maCN: comboCiMaCN.getValue(),
@@ -2042,6 +2224,7 @@ btnCheckRight.addEventListener('click', async () => {
 });
 
 btnCheckOut.addEventListener('click', async () => {
+  if (!requireCheckInMember()) return;
   try {
     const { body } = await fetchJson('/api/checkin/checkout', {
       method: 'POST',
@@ -2110,6 +2293,18 @@ const ptResultMessage = document.getElementById('ptResultMessage');
 
 const ptStatusChips = document.getElementById('ptStatusChips');
 const ptBookingsBody = document.getElementById('ptBookingsBody');
+const ptCompleteModal = document.getElementById('ptCompleteModal');
+const ptCompleteForm = document.getElementById('ptCompleteForm');
+const ptCompleteSummary = document.getElementById('ptCompleteSummary');
+const ptRatingPicker = document.getElementById('ptRatingPicker');
+const ptCompleteScore = document.getElementById('ptCompleteScore');
+const ptCompleteError = document.getElementById('ptCompleteError');
+const ptCompleteErrorCode = document.getElementById('ptCompleteErrorCode');
+const ptCompleteErrorMsg = document.getElementById('ptCompleteErrorMsg');
+const btnClosePtCompleteModal = document.getElementById('btnClosePtCompleteModal');
+const btnCancelPtCompleteModal = document.getElementById('btnCancelPtCompleteModal');
+const btnSavePtCompleteModal = document.getElementById('btnSavePtCompleteModal');
+let pendingCompleteBooking = null;
 const repTuNgayInput = document.getElementById('repTuNgay');
 const repDenNgayInput = document.getElementById('repDenNgay');
 const btnRunReports = document.getElementById('btnRunReports');
@@ -2262,13 +2457,16 @@ async function loadPtBookings() {
         if (!body.ok) return;
 
         const list = body.data || [];
-        const bookedCount = list.filter((b) => b.TrangThai === 'Đã đặt').length;
+        const bookedCount =
+            body.totalBooked !== undefined && body.totalBooked !== null
+                ? Number(body.totalBooked)
+                : list.filter((b) => b.TrangThai === 'Đã đặt').length;
         kpiPtBookedCount.textContent = String(bookedCount);
 
         if (!list.length) {
             const tr = document.createElement('tr');
             const td = createEl('td', 'table-state', 'Chưa có lịch hẹn PT nào phù hợp.');
-            td.colSpan = 5;
+            td.colSpan = 6;
             tr.append(td);
             ptBookingsBody.replaceChildren(tr);
             return;
@@ -2297,12 +2495,153 @@ async function loadPtBookings() {
             const tdStatus = document.createElement('td');
             tdStatus.append(createEl('span', ptStatusBadgeClass(b.TrangThai), b.TrangThai));
 
-            tr.append(tdId, tdMember, tdPt, tdTime, tdStatus);
+            const tdAction = document.createElement('td');
+            tdAction.className = 'num';
+            if (b.TrangThai === 'Đã đặt') {
+                const actWrap = createEl('div', 'row-actions');
+                const btnDone = createEl('button', 'btn btn-accent btn-sm', 'Hoàn tập');
+                btnDone.type = 'button';
+                btnDone.addEventListener('click', () => openPtCompleteModal(b));
+
+                const btnCancel = createEl('button', 'btn btn-danger-outline btn-sm', 'Hủy lịch');
+                btnCancel.type = 'button';
+                btnCancel.addEventListener('click', () => cancelPtBooking(b, btnCancel));
+
+                actWrap.append(btnDone, btnCancel);
+                tdAction.append(actWrap);
+            } else if (b.TrangThai === 'Đã hoàn thành') {
+                tdAction.append(
+                    createEl('span', 'rating-badge', `★ ${b.DiemDanhGia ?? '—'}/5`)
+                );
+            } else {
+                tdAction.textContent = '—';
+            }
+
+            tr.append(tdId, tdMember, tdPt, tdTime, tdStatus, tdAction);
             return tr;
         });
 
         ptBookingsBody.replaceChildren(...rows);
     } catch {
+    }
+}
+
+function setPtRatingValue(score) {
+    const val = Math.min(5, Math.max(1, Number(score) || 5));
+    if (ptCompleteScore) ptCompleteScore.value = String(val);
+    if (ptRatingPicker) {
+        for (const btn of ptRatingPicker.querySelectorAll('.rating-btn')) {
+            btn.classList.toggle('is-active', Number(btn.dataset.score) === val);
+        }
+    }
+}
+
+function openPtCompleteModal(booking) {
+    pendingCompleteBooking = booking;
+    if (ptCompleteError) ptCompleteError.classList.add('hidden');
+    if (ptCompleteSummary) {
+        ptCompleteSummary.textContent = `${booking.MaLH} · ${booking.HoTenHoiVien} — HLV ${booking.TenPT} (${formatPtDateTime(booking.NgayGioTap)})`;
+    }
+    setPtRatingValue(5);
+    if (ptCompleteModal) ptCompleteModal.showModal();
+}
+
+function closePtCompleteModal() {
+    pendingCompleteBooking = null;
+    if (ptCompleteModal && ptCompleteModal.open) ptCompleteModal.close();
+}
+
+if (ptRatingPicker) {
+    for (const btn of ptRatingPicker.querySelectorAll('.rating-btn')) {
+        btn.addEventListener('click', () => setPtRatingValue(btn.dataset.score));
+    }
+}
+if (btnClosePtCompleteModal) btnClosePtCompleteModal.addEventListener('click', closePtCompleteModal);
+if (btnCancelPtCompleteModal) btnCancelPtCompleteModal.addEventListener('click', closePtCompleteModal);
+
+if (ptCompleteForm) {
+    ptCompleteForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!pendingCompleteBooking) return;
+        const booking = pendingCompleteBooking;
+        const diemDanhGia = Number.parseInt(ptCompleteScore.value, 10) || 5;
+
+        ptCompleteError.classList.add('hidden');
+        btnSavePtCompleteModal.disabled = true;
+
+        try {
+            const { body } = await fetchJson(`/api/pt/bookings/${encodeURIComponent(booking.MaLH)}/complete`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ diemDanhGia }),
+            });
+
+            if (!body.ok) {
+                const errCode = body.error?.sqlErrorNumber;
+                ptCompleteError.classList.remove('hidden');
+                ptCompleteErrorCode.textContent = errCode ? `Mã ${errCode}` : '';
+                ptCompleteErrorCode.classList.toggle('hidden', !errCode);
+                ptCompleteErrorMsg.textContent = body.error?.message || 'Không thể xác nhận hoàn tập.';
+                return;
+            }
+
+            closePtCompleteModal();
+            showPtResult({
+                ok: true,
+                title: `Đã xác nhận hoàn tập (${body.data?.MaLH || booking.MaLH})`,
+                codeText: `★ ${body.data?.DiemDanhGia ?? diemDanhGia}/5`,
+                message: `Gói ${body.data?.MaDKG || booking.MaDKG} còn lại ${body.data?.SoBuoiConLaiMoi ?? '—'} buổi PT. Báo cáo hiệu suất & hoa hồng đã được cập nhật.`,
+            });
+            await Promise.all([loadPtBookings(), loadPtMeta(), loadPtReports(), loadMembers()]);
+        } catch (err) {
+            ptCompleteError.classList.remove('hidden');
+            ptCompleteErrorCode.classList.add('hidden');
+            ptCompleteErrorMsg.textContent = err.message;
+        } finally {
+            btnSavePtCompleteModal.disabled = false;
+        }
+    });
+}
+
+async function cancelPtBooking(booking, btnEl) {
+    const confirmed = window.confirm(
+        `Xác nhận hủy lịch tập PT ${booking.MaLH} của hội viên ${booking.HoTenHoiVien} lúc ${formatPtDateTime(booking.NgayGioTap)}?`
+    );
+    if (!confirmed) return;
+
+    btnEl.disabled = true;
+    try {
+        const { body } = await fetchJson(`/api/pt/bookings/${encodeURIComponent(booking.MaLH)}/cancel`, {
+            method: 'POST',
+        });
+
+        if (body.ok) {
+            showPtResult({
+                ok: true,
+                title: `Đã hủy lịch hẹn ${body.data?.MaLH || booking.MaLH}`,
+                codeText: body.data?.TrangThaiMoi || 'Hủy',
+                message: `Lịch tập với HLV ${booking.TenPT} đã chuyển sang trạng thái Hủy. Số buổi PT của gói tập không bị trừ.`,
+            });
+            await Promise.all([loadPtBookings(), loadPtMeta()]);
+            return;
+        }
+
+        const errCode = body.error?.sqlErrorNumber;
+        showPtResult({
+            ok: false,
+            title: 'Không thể hủy lịch PT',
+            codeText: errCode ? `Mã ${errCode}` : '',
+            message: body.error?.message || 'Có lỗi xảy ra khi hủy lịch hẹn.',
+        });
+    } catch (err) {
+        showPtResult({
+            ok: false,
+            title: 'Lỗi kết nối',
+            codeText: '',
+            message: err.message,
+        });
+    } finally {
+        btnEl.disabled = false;
     }
 }
 
@@ -2519,6 +2858,11 @@ document.getElementById('tab-btn-pt').addEventListener('click', () => {
     loadPtMeta();
     loadPtBookings();
     loadPtReports();
+});
+
+window.addEventListener('fitlife:stafftransferred', () => {
+    loadInvoiceCatalog(comboInvMaCN.getValue());
+    loadPtMeta();
 });
 
 setDefaultPtDateTime();

@@ -5,7 +5,11 @@
   const formatDate = (v) => {
     if (!v) return '—';
     const d = new Date(v);
-    return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('vi-VN');
+    return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('vi-VN', { timeZone: 'UTC' });
+  };
+  const todayLocalIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
   function el(tag, className, text) {
@@ -97,7 +101,7 @@
   let perfLoadedOnce = false;
 
   if (statsCheckInDate && !statsCheckInDate.value) {
-    statsCheckInDate.value = new Date().toISOString().slice(0, 10);
+    statsCheckInDate.value = todayLocalIso();
   }
 
   async function ensureBranches() {
@@ -219,7 +223,7 @@
   }
 
   async function loadStatsCheckIn() {
-    const day = statsCheckInDate.value || new Date().toISOString().slice(0, 10);
+    const day = statsCheckInDate.value || todayLocalIso();
     const params = new URLSearchParams({ tuNgay: day, denNgay: day });
     if (statsBranch.value) params.set('maCN', statsBranch.value);
 
@@ -257,7 +261,7 @@
     if (!d.items.length) {
       const tr = document.createElement('tr');
       const td = el('td', 'table-state', 'Chưa có lượt check-in trong ngày đã chọn.');
-      td.colSpan = 4;
+      td.colSpan = 3;
       tr.append(td);
       statsCiTableBody.replaceChildren(tr);
       return;
@@ -269,8 +273,7 @@
         tr.append(
           el('td', '', `${String(r.Gio).padStart(2, '0')}:00`),
           el('td', '', r.TenCN || r.MaCN),
-          el('td', 'num', numFmt.format(Number(r.SoLuotVao || 0))),
-          el('td', 'num', numFmt.format(Number(r.SoHoiVien || 0)))
+          el('td', 'num', numFmt.format(Number(r.SoLuotVao || 0)))
         );
         return tr;
       })
@@ -613,10 +616,15 @@
         ? 'Kết quả 2 phương án trùng khớp 100%'
         : 'Số dòng khác nhau (xem ghi chú)';
 
-      perfSpeedupText.textContent =
-        d.speedup !== null
-          ? `Phương án tối ưu nhanh hơn ${d.speedup}× (${d.unoptimized.elapsedMs} ms → ${d.optimized.elapsedMs} ms)`
-          : `${d.unoptimized.elapsedMs} ms → ${d.optimized.elapsedMs} ms`;
+      if (d.speedup === null || d.speedup === undefined) {
+        perfSpeedupText.textContent = `${d.unoptimized.elapsedMs} ms → ${d.optimized.elapsedMs} ms`;
+      } else if (d.speedup > 1) {
+        perfSpeedupText.textContent = `Phương án tối ưu nhanh hơn ${d.speedup}× (${d.unoptimized.elapsedMs} ms → ${d.optimized.elapsedMs} ms)`;
+      } else if (d.speedup === 1) {
+        perfSpeedupText.textContent = `Thời gian tương đương 1× (${d.unoptimized.elapsedMs} ms → ${d.optimized.elapsedMs} ms)`;
+      } else {
+        perfSpeedupText.textContent = `Chưa nhanh hơn ở tập dữ liệu hiện tại (tỷ lệ ${d.speedup}× · ${d.unoptimized.elapsedMs} ms → ${d.optimized.elapsedMs} ms)`;
+      }
       perfNoteText.textContent = d.note || `Phạm vi đo: ${d.filterText}`;
       perfSampleScope.textContent = d.filterText;
 
