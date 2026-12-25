@@ -14,7 +14,7 @@ router.get('/meta', async (_req, res, next) => {
         ORDER BY CASE WHEN TrangThai = N'Đang hoạt động' THEN 0 ELSE 1 END, MaCN
       `),
       pool.request().query(`
-        SELECT
+        SELECT TOP (100)
           h.MaHV,
           h.HoTen,
           h.SoDT,
@@ -27,9 +27,7 @@ router.get('/meta', async (_req, res, next) => {
           WHERE k.MaHV = h.MaHV
             AND k.TrangThai = N'Đang hoạt động'
         ) pk
-        ORDER BY
-          CASE WHEN ISNULL(pk.SoGoiHoatDong, 0) > 0 THEN 0 ELSE 1 END,
-          h.MaHV
+        ORDER BY h.MaHV
       `),
     ]);
 
@@ -57,7 +55,7 @@ router.get('/active', async (req, res, next) => {
         .request()
         .input('MaCN', sql.Char(5), maCN)
         .query(`
-          SELECT
+          SELECT TOP (50)
             c.MaCheckIn,
             c.MaHV,
             h.HoTen,

@@ -10,6 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -33,6 +34,8 @@
       </div>
 
       <nav class="nav-list" role="tablist" aria-label="Phân hệ nghiệp vụ">
+        <div class="nav-group-label">Tần suất cao</div>
+
         <button
           type="button"
           class="nav-item is-active"
@@ -48,7 +51,7 @@
             <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
             <path d="M16 3.13a4 4 0 0 1 0 7.75" />
           </svg>
-          <span>Tra cứu hội viên</span>
+          <span>Quản lý hội viên</span>
         </button>
 
         <button
@@ -98,7 +101,41 @@
             <line x1="8" y1="2" x2="8" y2="6" />
             <line x1="3" y1="10" x2="21" y2="10" />
           </svg>
-          <span>Lịch PT &amp; Báo cáo</span>
+          <span>Lịch PT &amp; Báo cáo PT</span>
+        </button>
+
+        <div class="nav-group-label nav-group-spaced">Tần suất thấp</div>
+
+        <button
+          type="button"
+          class="nav-item"
+          role="tab"
+          id="tab-btn-stats"
+          aria-selected="false"
+          aria-controls="panel-stats"
+          data-tab="stats"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="20" x2="18" y2="10" />
+            <line x1="12" y1="20" x2="12" y2="4" />
+            <line x1="6" y1="20" x2="6" y2="14" />
+          </svg>
+          <span>Thống kê hệ thống</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-item"
+          role="tab"
+          id="tab-btn-perf"
+          aria-selected="false"
+          aria-controls="panel-perf"
+          data-tab="perf"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          </svg>
+          <span>So sánh hiệu năng</span>
         </button>
       </nav>
 
@@ -129,6 +166,13 @@
             <p class="page-subtitle">Tìm kiếm nhanh theo họ tên, số điện thoại, mã hội viên hoặc mã thẻ tập</p>
           </div>
           <div class="header-actions">
+            <button id="btnOpenAddMember" type="button" class="btn btn-primary">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span>Thêm hội viên</span>
+            </button>
             <button id="btnReloadMembers" type="button" class="btn btn-secondary">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="23 4 23 10 17 10" />
@@ -187,6 +231,13 @@
             </div>
 
             <div class="select-wrap">
+              <label for="memberBranchFilter" class="sr-only">Lọc theo chi nhánh</label>
+              <select id="memberBranchFilter" aria-label="Lọc theo chi nhánh">
+                <option value="">Tất cả chi nhánh</option>
+              </select>
+            </div>
+
+            <div class="select-wrap">
               <label for="tierFilter" class="sr-only">Lọc theo hạng thành viên</label>
               <select id="tierFilter" aria-label="Lọc theo hạng thành viên">
                 <option value="">Tất cả hạng TV</option>
@@ -224,6 +275,13 @@
                   </tr>
                 </tbody>
               </table>
+            </div>
+            <div class="pagination-bar" aria-label="Phân trang danh sách hội viên">
+              <div id="memberPageInfo" class="pagination-info">Trang 1 / 1</div>
+              <div class="pagination-controls">
+                <button id="btnMembersPrev" type="button" class="btn btn-outline btn-sm" disabled>Trang trước</button>
+                <button id="btnMembersNext" type="button" class="btn btn-outline btn-sm" disabled>Trang sau</button>
+              </div>
             </div>
           </div>
 
@@ -270,6 +328,8 @@
                   </svg>
                   <span>Lập hóa đơn</span>
                 </button>
+                <button id="btnEditMember" type="button" class="btn btn-outline btn-sm">Sửa hồ sơ</button>
+                <button id="btnDeactivateMember" type="button" class="btn btn-danger-outline btn-sm">Ngưng hoạt động</button>
               </div>
 
               <div class="detail-metrics">
@@ -549,9 +609,9 @@
                       <option value="Thẻ">Thẻ</option>
                     </select>
                   </div>
-                  <div class="field">
-                    <label for="payAmount">Số tiền thực nhận (VNĐ)</label>
-                    <input id="payAmount" type="number" step="1000" />
+                  <div class="pay-amount-display">
+                    <span class="pay-amount-label">Số tiền cần thanh toán</span>
+                    <strong id="payAmountDisplay" class="pay-amount-value text-primary">0 ₫</strong>
                   </div>
                   <button id="btnPayInvoice" type="submit" class="btn btn-accent">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -576,9 +636,13 @@
                   <span id="payEarnedBadge" class="status-badge status-active hidden">+0 điểm</span>
                 </div>
 
-                <div class="detail-metrics">
+                <div class="detail-metrics detail-metrics-3">
                   <div class="metric-box">
-                    <span class="metric-label">ĐIỂM LOYALTY HIỆN TẠI</span>
+                    <span class="metric-label">HẠNG THÀNH VIÊN</span>
+                    <strong id="payMemberTier" class="metric-num text-accent">--</strong>
+                  </div>
+                  <div class="metric-box">
+                    <span class="metric-label">ĐIỂM LOYALTY</span>
                     <strong id="payMemberLoyalty" class="metric-num text-primary">0 điểm</strong>
                   </div>
                   <div class="metric-box">
@@ -956,9 +1020,460 @@
           </div>
         </div>
       </section>
+
+      <!-- ==================== TAB 5: THONG KE HE THONG (TAN SUAT THAP) ==================== -->
+      <section id="panel-stats" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-stats" hidden>
+        <header class="page-header">
+          <div>
+            <div class="freq-tag freq-low">Nghiệp vụ tần suất thấp</div>
+            <h1 class="page-title">THỐNG KÊ &amp; BÁO CÁO QUẢN TRỊ</h1>
+            <p class="page-subtitle">Tổng hợp doanh thu, mật độ check-in theo giờ, top gói dịch vụ, hạng thành viên và cảnh báo vận hành</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnRunAllStats" type="button" class="btn btn-primary">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+              <span>Cập nhật thống kê</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Global Filter Bar -->
+        <div class="toolbar-card">
+          <div class="stats-filter-grid">
+            <div class="field">
+              <label for="statsBranch">Chi nhánh</label>
+              <select id="statsBranch">
+                <option value="">Toàn hệ thống (12 chi nhánh)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="statsTuNgay">Từ ngày</label>
+              <input id="statsTuNgay" type="date" value="2026-01-01" />
+            </div>
+            <div class="field">
+              <label for="statsDenNgay">Đến ngày</label>
+              <input id="statsDenNgay" type="date" value="2026-12-31" />
+            </div>
+            <div class="field">
+              <label for="statsNhom">Nhóm doanh thu</label>
+              <select id="statsNhom">
+                <option value="NGAY">Theo ngày</option>
+                <option value="THANG" selected>Theo tháng</option>
+                <option value="QUY">Theo quý</option>
+                <option value="NAM">Theo năm</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="statsCheckInDate">Ngày xem khung giờ Check-in</label>
+              <input id="statsCheckInDate" type="date" />
+            </div>
+          </div>
+          <div class="filter-bar">
+            <label class="checkbox-inline">
+              <input id="statsGopHeThong" type="checkbox" />
+              <span>Gộp cộng dồn toàn hệ thống (bỏ chọn để so sánh từng chi nhánh)</span>
+            </label>
+            <span id="statsLastUpdated" class="result-count">Chưa tải dữ liệu</span>
+          </div>
+        </div>
+
+        <!-- Row 1: Revenue Chart + Check-in Hourly Chart -->
+        <div class="stats-grid-2">
+          <div class="surface-card card-pad">
+            <div class="block-head">
+              <div>
+                <h2 class="block-title">1. Doanh thu theo kỳ / chi nhánh</h2>
+                <p id="statsRevSub" class="card-sub-note">Tổng doanh thu: 0 ₫</p>
+              </div>
+              <span id="msRevBadge" class="timing-pill">-- ms</span>
+            </div>
+            <div class="chart-box">
+              <canvas id="chartRevenue" aria-label="Biểu đồ doanh thu"></canvas>
+            </div>
+            <div class="table-wrap stats-mini-table">
+              <table class="data-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Kỳ</th>
+                    <th>Chi nhánh</th>
+                    <th class="num">Số HĐ</th>
+                    <th class="num">Doanh thu</th>
+                  </tr>
+                </thead>
+                <tbody id="statsRevTableBody">
+                  <tr><td colspan="4" class="table-state">Đang tải...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="surface-card card-pad">
+            <div class="block-head">
+              <div>
+                <h2 class="block-title">2. Lượt Check-in theo khung giờ (0h–23h)</h2>
+                <p id="statsCiSub" class="card-sub-note">Tổng lượt: 0</p>
+              </div>
+              <span id="msCiBadge" class="timing-pill">-- ms</span>
+            </div>
+            <div class="chart-box">
+              <canvas id="chartCheckInHourly" aria-label="Biểu đồ check-in theo khung giờ"></canvas>
+            </div>
+            <div class="table-wrap stats-mini-table">
+              <table class="data-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Khung giờ</th>
+                    <th>Chi nhánh</th>
+                    <th class="num">Lượt vào</th>
+                    <th class="num">Hội viên</th>
+                  </tr>
+                </thead>
+                <tbody id="statsCiTableBody">
+                  <tr><td colspan="4" class="table-state">Đang tải...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Tier Distribution + Top 10 Packages -->
+        <div class="stats-grid-2">
+          <div class="surface-card card-pad">
+            <div class="block-head">
+              <div>
+                <h2 class="block-title">3. Phân bố hạng thành viên</h2>
+                <p id="statsTierSub" class="card-sub-note">Silver · Gold · Platinum</p>
+              </div>
+              <span id="msTierBadge" class="timing-pill">-- ms</span>
+            </div>
+            <div class="chart-box chart-box-sm">
+              <canvas id="chartTiers" aria-label="Biểu đồ phân bố hạng thành viên"></canvas>
+            </div>
+            <div class="table-wrap stats-mini-table">
+              <table class="data-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Hạng</th>
+                    <th class="num">Số hội viên</th>
+                    <th class="num">Tỷ lệ</th>
+                    <th class="num">Tổng chi tiêu năm</th>
+                  </tr>
+                </thead>
+                <tbody id="statsTierTableBody">
+                  <tr><td colspan="4" class="table-state">Đang tải...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="surface-card card-pad">
+            <div class="block-head">
+              <div>
+                <h2 class="block-title">4. Top 10 gói doanh thu cao nhất (6 tháng)</h2>
+                <p class="card-sub-note">Xếp hạng theo tổng doanh thu đã thanh toán</p>
+              </div>
+              <span id="msTopPkgBadge" class="timing-pill">-- ms</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Gói dịch vụ</th>
+                    <th>Loại</th>
+                    <th class="num">Lượt mua</th>
+                    <th class="num">Doanh thu</th>
+                  </tr>
+                </thead>
+                <tbody id="statsTopPkgBody">
+                  <tr><td colspan="4" class="table-state">Đang tải...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Low Stock + Member Alerts -->
+        <div class="stats-grid-2">
+          <div class="surface-card card-pad">
+            <div class="block-head">
+              <div>
+                <h2 class="block-title">5. Cảnh báo tồn kho dưới ngưỡng</h2>
+                <p class="card-sub-note">Sản phẩm có số lượng tồn ≤ ngưỡng tối thiểu</p>
+              </div>
+              <span id="msStockBadge" class="timing-pill">-- ms</span>
+            </div>
+
+            <div class="card-filter-row" aria-label="Bộ lọc cảnh báo tồn kho">
+              <input id="lowStockSearch" type="search" class="compact-input" placeholder="Tìm tên hoặc mã sản phẩm..." aria-label="Tìm sản phẩm tồn thấp" />
+              <select id="lowStockBranch" class="compact-select" aria-label="Lọc chi nhánh tồn thấp">
+                <option value="">Tất cả chi nhánh</option>
+              </select>
+              <select id="lowStockCategory" class="compact-select" aria-label="Lọc loại sản phẩm tồn thấp">
+                <option value="">Tất cả loại SP</option>
+              </select>
+              <select id="lowStockLevel" class="compact-select" aria-label="Lọc mức tồn kho">
+                <option value="">Tất cả dưới ngưỡng</option>
+                <option value="out">Hết hàng (= 0)</option>
+                <option value="low">Sắp hết (&gt; 0)</option>
+              </select>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table compact-table">
+                <thead>
+                  <tr>
+                    <th>Chi nhánh</th>
+                    <th>Sản phẩm</th>
+                    <th class="num">Tồn kho</th>
+                    <th class="num">Ngưỡng</th>
+                  </tr>
+                </thead>
+                <tbody id="statsLowStockBody">
+                  <tr><td colspan="4" class="table-state">Đang tải...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pagination-bar" aria-label="Phân trang cảnh báo tồn kho">
+              <div id="lowStockPageInfo" class="pagination-info">Trang 1 / 1</div>
+              <div class="pagination-controls">
+                <button id="btnLowStockPrev" type="button" class="btn btn-outline btn-sm" disabled>Trang trước</button>
+                <button id="btnLowStockNext" type="button" class="btn btn-outline btn-sm" disabled>Trang sau</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="surface-card card-pad">
+            <div class="block-head">
+              <div>
+                <h2 class="block-title">6. Hội viên sắp hết hạn / lâu không tập</h2>
+                <p class="card-sub-note">Sắp hết hạn trong 7 ngày · Lâu chưa tập ≥ 30 ngày</p>
+              </div>
+              <span id="msAlertBadge" class="timing-pill">-- ms</span>
+            </div>
+            <div class="segmented" style="margin-bottom: 10px;" role="group" aria-label="Loại cảnh báo hội viên">
+              <button id="btnAlertExpiring" type="button" class="seg-btn is-active">Sắp hết hạn (<span id="alertExpCount">0</span>)</button>
+              <button id="btnAlertInactive" type="button" class="seg-btn">Lâu chưa tập (<span id="alertInactCount">0</span>)</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table compact-table">
+                <thead id="statsAlertHead">
+                  <tr>
+                    <th>Hội viên</th>
+                    <th>Gói tập</th>
+                    <th>Ngày hết hạn</th>
+                    <th class="num">Còn lại</th>
+                  </tr>
+                </thead>
+                <tbody id="statsAlertBody">
+                  <tr><td colspan="4" class="table-state">Đang tải...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 6: SO SANH HIEU NANG (TAN SUAT THAP) ==================== -->
+      <section id="panel-perf" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-perf" hidden>
+        <header class="page-header">
+          <div>
+            <div class="freq-tag freq-low">Minh họa tối ưu hiệu năng</div>
+            <h1 class="page-title">SO SÁNH HIỆU NĂNG: CÓ &amp; KHÔNG TỐI ƯU</h1>
+            <p class="page-subtitle">Đo trực tiếp thời gian phản hồi giữa truy vấn trên bảng gốc và giải pháp tối ưu (Indexed View / Bảng tổng hợp)</p>
+          </div>
+          <div class="header-actions">
+            <button id="btnRunPerfCompare" type="button" class="btn btn-primary">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
+              <span>Chạy lại phép đo</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Current DB Scale Strip -->
+        <div class="kpi-strip">
+          <div class="kpi-card">
+            <div class="kpi-label">CƠ SỞ DỮ LIỆU ĐANG ĐO</div>
+            <div id="perfDbName" class="kpi-value text-primary">--</div>
+            <div class="kpi-sub">Đo trực tiếp từ SQL Server</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">SỐ HỘI VIÊN</div>
+            <div id="perfMembersCount" class="kpi-value">--</div>
+            <div class="kpi-sub">Tổng bản ghi hội viên</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">SỐ HÓA ĐƠN</div>
+            <div id="perfInvoicesCount" class="kpi-value">--</div>
+            <div class="kpi-sub">Bảng hóa đơn giao dịch</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">SỐ LƯỢT CHECK-IN</div>
+            <div id="perfCheckInsCount" class="kpi-value text-accent">--</div>
+            <div id="perfAggSub" class="kpi-sub">Bảng tổng hợp: -- dòng</div>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="toolbar-card">
+          <div class="stats-filter-grid">
+            <div class="field">
+              <label for="perfReportType">Báo cáo kiểm chứng</label>
+              <select id="perfReportType">
+                <option value="doanhthu">Doanh thu theo chi nhánh &amp; tháng (Bảng gốc vs Indexed View)</option>
+                <option value="checkin">Lượt Check-in theo khung giờ (Bảng gốc vs Bảng tổng hợp)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="perfBranch">Chi nhánh</label>
+              <select id="perfBranch">
+                <option value="">Toàn hệ thống</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="perfTuNgay">Từ ngày</label>
+              <input id="perfTuNgay" type="date" value="2026-01-01" />
+            </div>
+            <div class="field">
+              <label for="perfDenNgay">Đến ngày</label>
+              <input id="perfDenNgay" type="date" value="2026-12-31" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 2 Side-by-side Comparison Cards -->
+        <div class="perf-compare-grid">
+          <div class="surface-card perf-card perf-card-slow">
+            <div class="perf-badge-label">PHƯƠNG ÁN A · CHƯA TỐI ƯU</div>
+            <h2 id="perfSlowLabel" class="perf-card-title">Quét trực tiếp bảng gốc</h2>
+            <div id="perfSlowMs" class="perf-big-ms">-- ms</div>
+            <div class="perf-meta-row">
+              <span>Số dòng trả về: <strong id="perfSlowRows">--</strong></span>
+              <span>Tổng giá trị: <strong id="perfSlowTotal">--</strong></span>
+            </div>
+          </div>
+
+          <div class="surface-card perf-card perf-card-fast">
+            <div class="perf-badge-label perf-badge-fast">PHƯƠNG ÁN B · CÓ TỐI ƯU</div>
+            <h2 id="perfFastLabel" class="perf-card-title">Đọc Indexed View / Bảng tổng hợp</h2>
+            <div id="perfFastMs" class="perf-big-ms text-accent">-- ms</div>
+            <div class="perf-meta-row">
+              <span>Số dòng trả về: <strong id="perfFastRows">--</strong></span>
+              <span>Tổng giá trị: <strong id="perfFastTotal">--</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Verdict Banner & Sample Table -->
+        <div id="perfVerdictBanner" class="surface-card card-pad perf-verdict hidden">
+          <div class="perf-verdict-row">
+            <span id="perfMatchBadge" class="status-badge status-active">Kết quả trùng khớp 100%</span>
+            <strong id="perfSpeedupText" class="text-primary">--</strong>
+          </div>
+          <p id="perfNoteText" class="muted" style="margin: 6px 0 0;"></p>
+        </div>
+
+        <div class="surface-card table-card">
+          <div class="table-card-head">
+            <h2 class="block-title">Mẫu kết quả đối chiếu (tối đa 15 dòng đầu)</h2>
+            <span id="perfSampleScope" class="mini-count">--</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table compact-table">
+              <thead id="perfSampleHead">
+                <tr>
+                  <th>Chi nhánh</th>
+                  <th>Kỳ / Khung giờ</th>
+                  <th class="num">Số lượng</th>
+                  <th class="num">Giá trị</th>
+                </tr>
+              </thead>
+              <tbody id="perfSampleBody">
+                <tr><td colspan="4" class="table-state">Nhấn "Chạy lại phép đo" để xem kết quả so sánh.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
+  <!-- Modal Thêm / Sửa Hội viên (D-W1) -->
+  <dialog id="memberModal" class="app-modal" aria-labelledby="memberModalTitle">
+    <form id="memberModalForm" class="modal-card" novalidate>
+      <div class="modal-head">
+        <h2 id="memberModalTitle" class="block-title">Thêm hội viên mới</h2>
+        <button id="btnCloseMemberModal" type="button" class="icon-btn" aria-label="Đóng hộp thoại">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="form-grid form-grid-2">
+        <div class="field">
+          <label for="mHoTen">Họ và tên *</label>
+          <input id="mHoTen" type="text" maxlength="100" required placeholder="VD: Nguyễn Minh Anh" />
+        </div>
+        <div class="field">
+          <label for="mSoDT">Số điện thoại (10 số) *</label>
+          <input id="mSoDT" type="tel" maxlength="10" required placeholder="09xxxxxxxx" />
+        </div>
+        <div class="field">
+          <label for="mCCCD">Số CCCD (12 số) *</label>
+          <input id="mCCCD" type="text" maxlength="12" required placeholder="001xxxxxxxxx" />
+        </div>
+        <div class="field">
+          <label for="mNgaySinh">Ngày sinh *</label>
+          <input id="mNgaySinh" type="date" required />
+        </div>
+        <div class="field">
+          <label for="mEmail">Email</label>
+          <input id="mEmail" type="email" maxlength="100" placeholder="ten@example.com" />
+        </div>
+        <div class="field">
+          <label for="mGioiTinh">Giới tính</label>
+          <select id="mGioiTinh">
+            <option value="">Không chọn</option>
+            <option value="Nam">Nam</option>
+            <option value="Nữ">Nữ</option>
+            <option value="Khác">Khác</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="mMaThe">Mã thẻ tập (để trống để tự cấp)</label>
+          <input id="mMaThe" type="text" maxlength="20" placeholder="Tự động cấp khi để trống" />
+        </div>
+        <div id="mTrangThaiField" class="field hidden">
+          <label for="mTrangThai">Trạng thái hồ sơ</label>
+          <select id="mTrangThai">
+            <option value="Đang hoạt động">Đang hoạt động</option>
+            <option value="Ngưng hoạt động">Ngưng hoạt động</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="memberModalError" class="result-box error hidden" role="status" aria-live="polite">
+        <div class="result-header">
+          <span>Không thể lưu hồ sơ hội viên</span>
+          <span id="memberModalErrorCode" class="code-pill"></span>
+        </div>
+        <p id="memberModalErrorMsg" class="result-message"></p>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btnCancelMemberModal" type="button" class="btn btn-outline">Hủy</button>
+        <button id="btnSaveMemberModal" type="submit" class="btn btn-primary">Lưu hội viên</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="/app.js"></script>
+  <script src="/analytics.js"></script>
 </body>
 </html>
