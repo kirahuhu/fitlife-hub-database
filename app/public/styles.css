@@ -515,6 +515,7 @@ code {
   background: var(--color-card);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+  min-width: 0;
 }
 
 .table-card {
@@ -968,6 +969,7 @@ code {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .field label {
@@ -1409,6 +1411,20 @@ code {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   gap: 18px;
   align-items: start;
+}
+
+#panel-pt .checkin-workspace-grid {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
+}
+
+#panel-pt .checkin-card .form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+@media (max-width: 1360px) {
+  #panel-pt .checkin-workspace-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .active-gym-card {
@@ -1905,6 +1921,107 @@ code {
   gap: 10px;
   padding: 14px 16px;
   border-bottom: 1px solid var(--color-border);
+}
+
+/* PT booking row actions & rating modal */
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.app-modal-sm {
+  width: min(460px, calc(100vw - 24px));
+}
+
+.rating-picker {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rating-btn {
+  padding: 9px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-sidebar);
+  color: var(--color-muted-foreground);
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+}
+
+.rating-btn:hover {
+  border-color: var(--color-primary);
+  color: var(--color-foreground);
+}
+
+.rating-btn.is-active {
+  background: rgba(249, 115, 22, 0.2);
+  border-color: var(--color-primary);
+  color: #FDBA74;
+}
+
+.rating-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.16);
+  color: #FDE047;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+/* Staff transfer & work history */
+.staff-current-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-card-elevated);
+  font-size: 0.85rem;
+  color: var(--color-muted-foreground);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.assign-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.staff-dir-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.staff-dir-search {
+  max-width: 190px;
+}
+
+.staff-dir-table-wrap {
+  max-height: 430px;
+  overflow-y: auto;
+}
+
+.staff-history-head {
+  flex-wrap: wrap;
+}
+
+.staff-history-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* ==================== RESPONSIVE ==================== */

@@ -107,12 +107,11 @@ router.get('/checkin-hourly', async (req, res, next) => {
     const elapsedMs = roundMs(t0);
 
     const items = (result.recordset || []).map(trimRow);
-    const hourly = Array.from({ length: 24 }, (_, h) => ({ Gio: h, SoLuotVao: 0, SoHoiVien: 0 }));
+    const hourly = Array.from({ length: 24 }, (_, h) => ({ Gio: h, SoLuotVao: 0 }));
     for (const r of items) {
       const h = Number(r.Gio);
       if (h >= 0 && h < 24) {
         hourly[h].SoLuotVao += Number(r.SoLuotVao || 0);
-        hourly[h].SoHoiVien += Number(r.SoHoiVien || 0);
       }
     }
 
@@ -126,7 +125,13 @@ router.get('/checkin-hourly', async (req, res, next) => {
         totalVisits,
         sources,
         hourly,
-        items: items.slice(0, 100),
+        items: items.slice(0, 100).map((r) => ({
+          Gio: r.Gio,
+          MaCN: r.MaCN,
+          TenCN: r.TenCN,
+          SoLuotVao: r.SoLuotVao,
+          Nguon: r.Nguon,
+        })),
       },
     });
   } catch (err) {

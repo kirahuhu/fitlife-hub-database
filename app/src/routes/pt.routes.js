@@ -1,4 +1,4 @@
-﻿const express = require('express');
+const express = require('express');
 const { sql, getPool, execProc, trimRow } = require('../db');
 
 const router = express.Router();
@@ -128,12 +128,13 @@ router.get('/bookings', async (req, res, next) => {
         const trangThai = String(req.query.trangThai || '').trim() || null;
 
         const pool = await getPool();
-        const result = await pool
-            .request()
-            .input('MaPT', sql.Char(10), maPT)
-            .input('MaCN', sql.Char(5), maCN)
-            .input('TrangThai', sql.NVarChar(20), trangThai)
-            .query(`
+        const [result, countRes] = await Promise.all([
+            pool
+                .request()
+                .input('MaPT', sql.Char(10), maPT)
+                .input('MaCN', sql.Char(5), maCN)
+                .input('TrangThai', sql.NVarChar(20), trangThai)
+                .query(`
         SELECT TOP (50)
           lh.MaLH,
           lh.MaDKG,
@@ -156,11 +157,18 @@ router.get('/bookings', async (req, res, next) => {
           AND (@MaCN IS NULL OR lh.MaCN = @MaCN)
           AND (@TrangThai IS NULL OR lh.TrangThai = @TrangThai)
         ORDER BY lh.NgayGioTap DESC, lh.MaLH DESC
-      `);
+      `),
+            pool.request().query(`
+        SELECT COUNT(*) AS TotalBooked
+        FROM dbo.LICHHENPT
+        WHERE TrangThai = N'Đã đặt'
+      `),
+        ]);
 
         res.json({
             ok: true,
             data: result.recordset.map(trimRow),
+            totalBooked: Number(countRes.recordset[0]?.TotalBooked || 0),
         });
     } catch (err) {
         next(err);
@@ -219,6 +227,64 @@ router.post('/bookings', async (req, res, next) => {
         ]);
 
         res.status(201).json({
+            ok: true,
+            data: trimRow(result.recordset?.[0] || null),
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// POST /api/pt/bookings/:maLH/cancel - Huy lich PT qua dbo.sp_HuyLichPT (RB29, ma loi 62xxx)
+router.post('/bookings/:maLH/cancel', async (req, res, next) => {
+    try {
+        const maLH = String(req.params.maLH || '').trim();
+        if (!maLH) {
+            return res.status(400).json({
+                ok: false,
+                error: { type: 'VALIDATION_ERROR', message: 'Thiếu mã lịch hẹn PT.' },
+            });
+        }
+
+        const result = await execProc('dbo.sp_HuyLichPT', [
+            { name: 'MaLH', type: sql.Char(10), value: maLH },
+        ]);
+
+        res.json({
+            ok: true,
+            data: trimRow(result.recordset?.[0] || null),
+        });
+    } catch (err) {
+        next(err);
+    }
+});
+
+// POST /api/pt/bookings/:maLH/complete - Xac nhan hoan thanh buoi PT qua dbo.sp_XacNhanHoanTap (RB30-31, ma loi 63xxx)
+router.post('/bookings/:maLH/complete', async (req, res, next) => {
+    try {
+        const maLH = String(req.params.maLH || '').trim();
+        const diemDanhGia = Number.parseInt(req.body?.diemDanhGia, 10);
+
+        if (!maLH) {
+            return res.status(400).json({
+                ok: false,
+                error: { type: 'VALIDATION_ERROR', message: 'Thiếu mã lịch hẹn PT.' },
+            });
+        }
+
+        if (!Number.isInteger(diemDanhGia) || diemDanhGia < 1 || diemDanhGia > 5) {
+            return res.status(400).json({
+                ok: false,
+                error: { type: 'VALIDATION_ERROR', message: 'Điểm đánh giá phải là số nguyên từ 1 đến 5.' },
+            });
+        }
+
+        const result = await execProc('dbo.sp_XacNhanHoanTap', [
+            { name: 'MaLH', type: sql.Char(10), value: maLH },
+            { name: 'DiemDanhGia', type: sql.TinyInt, value: diemDanhGia },
+        ]);
+
+        res.json({
             ok: true,
             data: trimRow(result.recordset?.[0] || null),
         });

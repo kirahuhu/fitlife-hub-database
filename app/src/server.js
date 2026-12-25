@@ -8,6 +8,7 @@ const membersRoutes = require('./routes/members.routes');
 const checkinRoutes = require('./routes/checkin.routes');
 const invoicesRoutes = require('./routes/invoices.routes');
 const ptRoutes = require('./routes/pt.routes');
+const staffRoutes = require('./routes/staff.routes');
 const statsRoutes = require('./routes/stats.routes');
 const perfRoutes = require('./routes/perf.routes');
 
@@ -22,6 +23,7 @@ app.use('/api/members', membersRoutes);
 app.use('/api/checkin', checkinRoutes);
 app.use('/api/invoices', invoicesRoutes);
 app.use('/api/pt', ptRoutes);
+app.use('/api/staff', staffRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/api/perf', perfRoutes);
 
