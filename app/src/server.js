@@ -8,6 +8,8 @@ const membersRoutes = require('./routes/members.routes');
 const checkinRoutes = require('./routes/checkin.routes');
 const invoicesRoutes = require('./routes/invoices.routes');
 const ptRoutes = require('./routes/pt.routes');
+const statsRoutes = require('./routes/stats.routes');
+const perfRoutes = require('./routes/perf.routes');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -20,6 +22,8 @@ app.use('/api/members', membersRoutes);
 app.use('/api/checkin', checkinRoutes);
 app.use('/api/invoices', invoicesRoutes);
 app.use('/api/pt', ptRoutes);
+app.use('/api/stats', statsRoutes);
+app.use('/api/perf', perfRoutes);
 
 app.use('/api', (_req, res) => {
   res.status(404).json({

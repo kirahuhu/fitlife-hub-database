@@ -1,64 +1,102 @@
 const express = require('express');
-const { sql, getPool, trimRow } = require('../db');
+const { sql, getPool, execProc, trimRow } = require('../db');
 
 const router = express.Router();
 
-// GET /api/members?q=...&trangThai=...&hangTV=...
-// Tra cuu hoi vien theo MaHV / SoDT / HoTen / MaThe + KPI tom tat
+function parseOptionalDateOnly(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+  const s = String(raw).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    Number.isNaN(dt.getTime()) ||
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== m - 1 ||
+    dt.getUTCDate() !== d
+  ) {
+    return undefined;
+  }
+  return dt;
+}
+
+// GET /api/members?q=&maCN=&hang=&trangThai=&page=1&pageSize=20
+// Tra cuu hoi vien co phan trang OFFSET/FETCH (phu hop DB 100k+ dong)
 router.get('/', async (req, res, next) => {
   try {
     const q = String(req.query.q || '').trim();
     const trangThai = String(req.query.trangThai || '').trim();
-    const hangTV = String(req.query.hangTV || '').trim();
+    const hangTV = String(req.query.hang || req.query.hangTV || '').trim();
+    const maCN = String(req.query.maCN || '').trim();
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 20));
+    const offset = (page - 1) * pageSize;
 
     const pool = await getPool();
 
-    const listReq = pool
-      .request()
-      .input('Q', sql.NVarChar(100), q ? `%${q}%` : null)
-      .input('TrangThai', sql.NVarChar(20), trangThai || null)
-      .input('HangTV', sql.VarChar(10), hangTV || null);
+    const bindFilters = (r) =>
+      r
+        .input('Q', sql.NVarChar(100), q ? `%${q}%` : null)
+        .input('TrangThai', sql.NVarChar(20), trangThai || null)
+        .input('HangTV', sql.VarChar(10), hangTV || null)
+        .input('MaCN', sql.Char(5), maCN || null);
 
-    const [membersRes, summaryRes, filtersRes] = await Promise.all([
+    const whereClause = `
+      WHERE (@Q IS NULL
+             OR h.MaHV LIKE @Q
+             OR h.HoTen LIKE @Q
+             OR h.SoDT LIKE @Q
+             OR h.MaThe LIKE @Q)
+        AND (@TrangThai IS NULL OR h.TrangThai = @TrangThai)
+        AND (@HangTV IS NULL OR h.HangTV = @HangTV)
+        AND (@MaCN IS NULL
+             OR EXISTS (SELECT 1 FROM dbo.HOADON hd WHERE hd.MaHV = h.MaHV AND hd.MaCN = @MaCN)
+             OR EXISTS (SELECT 1 FROM dbo.CHECKIN ci WHERE ci.MaHV = h.MaHV AND ci.MaCN = @MaCN))
+    `;
+
+    const listReq = bindFilters(pool.request())
+      .input('Offset', sql.Int, offset)
+      .input('PageSize', sql.Int, pageSize);
+
+    const countReq = bindFilters(pool.request());
+
+    const [membersRes, countRes, summaryRes, filtersRes, branchesRes] = await Promise.all([
       listReq.query(`
+        WITH PageRows AS (
+          SELECT
+            h.MaHV, h.HoTen, h.SoDT, h.Email, h.CCCD, h.GioiTinh,
+            h.NgaySinh, h.NgayDangKy, h.TrangThai, h.MaThe,
+            h.HangTV, h.DiemLoyalty, h.ChiTieuNam
+          FROM dbo.HOIVIEN h
+          ${whereClause}
+          ORDER BY h.MaHV
+          OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
+        )
         SELECT
-          h.MaHV,
-          h.HoTen,
-          h.SoDT,
-          h.Email,
-          h.GioiTinh,
-          h.NgaySinh,
-          h.NgayDangKy,
-          h.TrangThai,
-          h.MaThe,
-          h.HangTV,
-          h.DiemLoyalty,
-          h.ChiTieuNam,
+          p.*,
           ISNULL(pk.SoGoiHoatDong, 0) AS SoGoiHoatDong,
           pk.NgayHetHanXaNhat
-        FROM dbo.HOIVIEN h
+        FROM PageRows p
         OUTER APPLY (
           SELECT
             COUNT(*) AS SoGoiHoatDong,
             MAX(k.NgayHetHan) AS NgayHetHanXaNhat
           FROM dbo.DANGKYGOI k
-          WHERE k.MaHV = h.MaHV
+          WHERE k.MaHV = p.MaHV
             AND k.TrangThai = N'Đang hoạt động'
         ) pk
-        WHERE (@Q IS NULL
-               OR h.MaHV LIKE @Q
-               OR h.HoTen LIKE @Q
-               OR h.SoDT LIKE @Q
-               OR h.MaThe LIKE @Q)
-          AND (@TrangThai IS NULL OR h.TrangThai = @TrangThai)
-          AND (@HangTV IS NULL OR h.HangTV = @HangTV)
-        ORDER BY h.MaHV
+        ORDER BY p.MaHV
+      `),
+      countReq.query(`
+        SELECT COUNT(*) AS Total
+        FROM dbo.HOIVIEN h
+        ${whereClause}
       `),
       pool.request().query(`
         SELECT
           COUNT(*) AS TongHoiVien,
           SUM(CASE WHEN TrangThai = N'Đang hoạt động' THEN 1 ELSE 0 END) AS DangHoatDong,
-          ISNULL(SUM(DiemLoyalty), 0) AS TongDiemLoyalty,
+          ISNULL(SUM(CAST(DiemLoyalty AS BIGINT)), 0) AS TongDiemLoyalty,
           (SELECT COUNT(*) FROM dbo.DANGKYGOI WHERE TrangThai = N'Đang hoạt động') AS GoiDangHoatDong,
           (SELECT COUNT(*) FROM dbo.CHECKIN WHERE TGRa IS NULL) AS DangTapTrongPhong
         FROM dbo.HOIVIEN
@@ -68,7 +106,16 @@ router.get('/', async (req, res, next) => {
         UNION ALL
         SELECT DISTINCT CAST(HangTV AS NVARCHAR(20)) AS Value, 'hangTV' AS Kind FROM dbo.HOIVIEN
       `),
+      pool.request().query(`
+        SELECT MaCN, TenCN, TrangThai
+        FROM dbo.CHINHANH
+        ORDER BY MaCN
+      `),
     ]);
+
+    const items = membersRes.recordset.map(trimRow);
+    const total = Number(countRes.recordset[0]?.Total || 0);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
     const trangThaiList = filtersRes.recordset
       .filter((r) => r.Kind === 'trangThai')
@@ -82,13 +129,108 @@ router.get('/', async (req, res, next) => {
     res.json({
       ok: true,
       data: {
+        items,
+        members: items,
+        total,
+        page,
+        pageSize,
+        totalPages,
         summary: summaryRes.recordset[0] || {},
         filters: {
           trangThaiList,
           hangTVList,
+          branches: branchesRes.recordset.map(trimRow),
         },
-        members: membersRes.recordset.map(trimRow),
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/members - Them hoi vien moi qua dbo.sp_ThemHoiVien (RB01-RB04, ma loi 67xxx)
+router.post('/', async (req, res, next) => {
+  try {
+    const hoTen = req.body?.hoTen ?? '';
+    const soDT = req.body?.soDT ?? '';
+    const cccd = req.body?.cccd ?? '';
+    const ngaySinh = parseOptionalDateOnly(req.body?.ngaySinh);
+    const email = req.body?.email ? String(req.body.email).trim() : null;
+    const gioiTinh = req.body?.gioiTinh ? String(req.body.gioiTinh).trim() : null;
+    const maThe = req.body?.maThe ? String(req.body.maThe).trim() : null;
+
+    if (ngaySinh === undefined) {
+      return res.status(400).json({
+        ok: false,
+        error: { type: 'VALIDATION_ERROR', message: 'Ngày sinh không đúng định dạng YYYY-MM-DD.' },
+      });
+    }
+
+    const result = await execProc('dbo.sp_ThemHoiVien', [
+      { name: 'HoTen', type: sql.NVarChar(100), value: hoTen },
+      { name: 'SoDT', type: sql.VarChar(10), value: soDT },
+      { name: 'CCCD', type: sql.Char(12), value: cccd },
+      { name: 'NgaySinh', type: sql.Date, value: ngaySinh },
+      { name: 'Email', type: sql.VarChar(100), value: email },
+      { name: 'GioiTinh', type: sql.NVarChar(5), value: gioiTinh },
+      { name: 'MaThe', type: sql.VarChar(20), value: maThe },
+    ]);
+
+    res.status(201).json({
+      ok: true,
+      data: trimRow(result.recordset?.[0] || null),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/members/:maHV - Cap nhat thong tin ca nhan / trang thai qua dbo.sp_CapNhatHoiVien
+router.put('/:maHV', async (req, res, next) => {
+  try {
+    const maHV = String(req.params.maHV || '').trim();
+    const hasField = (k) => Object.prototype.hasOwnProperty.call(req.body || {}, k);
+
+    const ngaySinh = hasField('ngaySinh') ? parseOptionalDateOnly(req.body.ngaySinh) : null;
+    if (ngaySinh === undefined) {
+      return res.status(400).json({
+        ok: false,
+        error: { type: 'VALIDATION_ERROR', message: 'Ngày sinh không đúng định dạng YYYY-MM-DD.' },
+      });
+    }
+
+    const result = await execProc('dbo.sp_CapNhatHoiVien', [
+      { name: 'MaHV', type: sql.Char(10), value: maHV },
+      { name: 'HoTen', type: sql.NVarChar(100), value: hasField('hoTen') ? req.body.hoTen : null },
+      { name: 'SoDT', type: sql.VarChar(10), value: hasField('soDT') ? req.body.soDT : null },
+      { name: 'Email', type: sql.VarChar(100), value: hasField('email') ? req.body.email ?? '' : null },
+      { name: 'CCCD', type: sql.Char(12), value: hasField('cccd') ? req.body.cccd : null },
+      { name: 'GioiTinh', type: sql.NVarChar(5), value: hasField('gioiTinh') ? req.body.gioiTinh ?? '' : null },
+      { name: 'NgaySinh', type: sql.Date, value: ngaySinh },
+      { name: 'MaThe', type: sql.VarChar(20), value: hasField('maThe') ? req.body.maThe : null },
+      { name: 'TrangThai', type: sql.NVarChar(20), value: hasField('trangThai') ? req.body.trangThai : null },
+    ]);
+
+    res.json({
+      ok: true,
+      data: trimRow(result.recordset?.[0] || null),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/members/:maHV - Xoa mem hoi vien qua dbo.sp_NgungHoiVien
+router.delete('/:maHV', async (req, res, next) => {
+  try {
+    const maHV = String(req.params.maHV || '').trim();
+    const result = await execProc('dbo.sp_NgungHoiVien', [
+      { name: 'MaHV', type: sql.Char(10), value: maHV },
+    ]);
+
+    res.json({
+      ok: true,
+      data: trimRow(result.recordset?.[0] || null),
     });
   } catch (err) {
     next(err);

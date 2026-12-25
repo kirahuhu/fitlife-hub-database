@@ -20,7 +20,7 @@ router.get('/catalog', async (req, res, next) => {
 
     const [membersRes, staffRes, packagesRes, productsRes] = await Promise.all([
       pool.request().query(`
-        SELECT MaHV, HoTen, SoDT, TrangThai, HangTV, DiemLoyalty
+        SELECT TOP (100) MaHV, HoTen, SoDT, TrangThai, HangTV, DiemLoyalty
         FROM dbo.HOIVIEN
         ORDER BY CASE WHEN TrangThai = N'Đang hoạt động' THEN 0 ELSE 1 END, MaHV
       `),
@@ -296,6 +296,18 @@ router.post('/:maHD/pay', async (req, res, next) => {
       });
     }
 
+    const pool = await getPool();
+    const beforeMemberRes = await pool
+      .request()
+      .input('MaHD', sql.Char(10), maHD)
+      .query(`
+        SELECT h.HangTV, h.DiemLoyalty, h.ChiTieuNam
+        FROM dbo.HOADON hd
+        JOIN dbo.HOIVIEN h ON h.MaHV = hd.MaHV
+        WHERE hd.MaHD = @MaHD
+      `);
+    const previousHangTV = beforeMemberRes.recordset[0]?.HangTV?.trim() || null;
+
     const result = await execProc('dbo.sp_ThanhToanHoaDon', [
       { name: 'MaHD', type: sql.Char(10), value: maHD },
       { name: 'HinhThucTT', type: sql.NVarChar(20), value: hinhThucTT },
@@ -303,7 +315,6 @@ router.post('/:maHD/pay', async (req, res, next) => {
     ]);
 
     const payment = trimRow(result.recordset?.[0] || null);
-    const pool = await getPool();
 
     const [activatedRes, memberRes, stockRes] = await Promise.all([
       pool
@@ -354,12 +365,15 @@ router.post('/:maHD/pay', async (req, res, next) => {
         `),
     ]);
 
+    const updatedMember = trimRow(memberRes.recordset[0] || null);
     res.json({
       ok: true,
       data: {
         payment,
+        previousHangTV,
+        tierChanged: Boolean(previousHangTV && updatedMember?.HangTV && previousHangTV !== updatedMember.HangTV),
         activatedPackages: activatedRes.recordset.map(trimRow),
-        member: trimRow(memberRes.recordset[0] || null),
+        member: updatedMember,
         stockAfter: stockRes.recordset.map(trimRow),
       },
     });
