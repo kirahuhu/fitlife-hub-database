@@ -7,7 +7,11 @@
   const formatDate = (v) => {
     if (!v) return '—';
     const d = new Date(v);
-    return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('vi-VN');
+    return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('vi-VN', { timeZone: 'UTC' });
+  };
+  const todayLocalIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
   function el(tag, className, text) {
@@ -83,7 +87,7 @@
   };
 
   if (staffNgayBD && !staffNgayBD.value) {
-    staffNgayBD.value = new Date().toISOString().slice(0, 10);
+    staffNgayBD.value = todayLocalIso();
   }
 
   const comboStaffMaNV = new window.SearchableSelect(document.getElementById('comboStaffMaNV'), {

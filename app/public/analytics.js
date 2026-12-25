@@ -5,7 +5,11 @@
   const formatDate = (v) => {
     if (!v) return '—';
     const d = new Date(v);
-    return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('vi-VN');
+    return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('vi-VN', { timeZone: 'UTC' });
+  };
+  const todayLocalIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
   function el(tag, className, text) {
@@ -97,7 +101,7 @@
   let perfLoadedOnce = false;
 
   if (statsCheckInDate && !statsCheckInDate.value) {
-    statsCheckInDate.value = new Date().toISOString().slice(0, 10);
+    statsCheckInDate.value = todayLocalIso();
   }
 
   async function ensureBranches() {
@@ -219,7 +223,7 @@
   }
 
   async function loadStatsCheckIn() {
-    const day = statsCheckInDate.value || new Date().toISOString().slice(0, 10);
+    const day = statsCheckInDate.value || todayLocalIso();
     const params = new URLSearchParams({ tuNgay: day, denNgay: day });
     if (statsBranch.value) params.set('maCN', statsBranch.value);
 

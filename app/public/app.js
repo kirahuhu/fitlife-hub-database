@@ -57,7 +57,8 @@ function formatDate(val) {
   if (!val) return '—';
   const d = new Date(val);
   if (Number.isNaN(d.getTime())) return String(val);
-  return d.toLocaleDateString('vi-VN');
+  // SQL Server tra gio dia phuong nhung driver gan nhan UTC -> hien thi theo UTC de khong bi lech +7h
+  return d.toLocaleDateString('vi-VN', { timeZone: 'UTC' });
 }
 
 function formatDateTime(val) {
@@ -65,6 +66,7 @@ function formatDateTime(val) {
   const d = new Date(val);
   if (Number.isNaN(d.getTime())) return String(val);
   return d.toLocaleString('vi-VN', {
+    timeZone: 'UTC',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -114,9 +116,16 @@ const allCombos = [];
 class SearchableSelect {
   constructor(
     container,
-    { placeholder = 'Chọn...', searchPlaceholder = 'Gõ để tìm...', onChange = null, remoteSearch = null } = {}
+    {
+      placeholder = 'Chọn...',
+      searchPlaceholder = 'Gõ để tìm...',
+      onChange = null,
+      remoteSearch = null,
+      allowEmpty = false,
+    } = {}
   ) {
     this.container = container;
+    this.allowEmpty = allowEmpty;
     this.placeholder = placeholder;
     this.searchPlaceholder = searchPlaceholder;
     this.onChange = onChange;
@@ -228,7 +237,7 @@ class SearchableSelect {
     } else if (candidate && this.selectedOption && this.selectedOption.value === candidate) {
       this.value = candidate;
       this.options.unshift(this.selectedOption);
-    } else if (this.options.length > 0) {
+    } else if (this.options.length > 0 && !this.allowEmpty) {
       this.value = this.options[0].value;
       this.selectedOption = this.options[0];
     } else {
@@ -642,8 +651,9 @@ async function selectMemberInCombo(combo, maHV, knownMember = null, mode = 'invo
 
 /* ==================== INIT SEARCHABLE SELECTS ==================== */
 const comboInvMaHV = new SearchableSelect(document.getElementById('comboInvMaHV'), {
-  placeholder: 'Chọn hội viên...',
+  placeholder: 'Gõ tên hoặc SĐT để chọn hội viên...',
   searchPlaceholder: 'Gõ tên, SĐT, mã HV hoặc mã thẻ để tìm...',
+  allowEmpty: true,
   remoteSearch: async (q) => {
     const rows = await lookupMembersFromServer(q, { includePackages: false, limit: 30 });
     return rows.map(mapInvoiceMemberOption);
@@ -668,8 +678,9 @@ const comboInvItem = new SearchableSelect(document.getElementById('comboInvItem'
 });
 
 const comboCiMaHV = new SearchableSelect(document.getElementById('comboCiMaHV'), {
-  placeholder: 'Chọn hội viên...',
+  placeholder: 'Gõ tên hoặc SĐT để chọn hội viên...',
   searchPlaceholder: 'Gõ tên, SĐT, mã HV hoặc mã thẻ để tìm...',
+  allowEmpty: true,
   remoteSearch: async (q) => {
     const rows = await lookupMembersFromServer(q, { includePackages: true, limit: 30 });
     return rows.map(mapCheckInMemberOption);
@@ -1267,7 +1278,7 @@ function showInvoiceResult({ ok, title, codeText, message }) {
 }
 
 async function loadInvoiceCatalog(requestedMaCN = '') {
-  const prevMaHV = comboInvMaHV.getValue() || state.selectedMaHV || '';
+  const prevMaHV = comboInvMaHV.getValue() || '';
   const prevMaNV = comboInvMaNV.getValue() || '';
   const query = requestedMaCN ? `?maCN=${encodeURIComponent(requestedMaCN)}` : '';
 
@@ -1521,6 +1532,16 @@ function updateCartTotals() {
 }
 
 async function submitInvoice() {
+  if (!comboInvMaHV.getValue()) {
+    showInvoiceResult({
+      ok: false,
+      title: 'Chưa chọn hội viên',
+      codeText: '',
+      message: 'Vui lòng chọn hội viên cần lập hóa đơn trước khi xác nhận.',
+    });
+    return;
+  }
+
   const payload = {
     maHV: comboInvMaHV.getValue(),
     maNV: comboInvMaNV.getValue(),
@@ -1975,7 +1996,7 @@ async function loadCheckInMeta() {
 
     comboCiMaHV.setOptions(
       body.data.members.map(mapCheckInMemberOption),
-      prevHV || body.data.members[0]?.MaHV || ''
+      prevHV || ''
     );
   } catch {
     // Bo qua loi tam thoi
@@ -2145,8 +2166,20 @@ function handleCheckInApiResponse(actionName, body) {
   });
 }
 
+function requireCheckInMember() {
+  if (comboCiMaHV.getValue()) return true;
+  showResult({
+    ok: false,
+    title: 'Chưa chọn hội viên',
+    codeText: '',
+    message: 'Vui lòng gõ tên hoặc số điện thoại để chọn hội viên trước.',
+  });
+  return false;
+}
+
 checkinForm.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (!requireCheckInMember()) return;
   try {
     const { body } = await fetchJson('/api/checkin', {
       method: 'POST',
@@ -2172,6 +2205,7 @@ checkinForm.addEventListener('submit', async (e) => {
 });
 
 btnCheckRight.addEventListener('click', async () => {
+  if (!requireCheckInMember()) return;
   const params = new URLSearchParams({
     maHV: comboCiMaHV.getValue(),
     maCN: comboCiMaCN.getValue(),
@@ -2190,6 +2224,7 @@ btnCheckRight.addEventListener('click', async () => {
 });
 
 btnCheckOut.addEventListener('click', async () => {
+  if (!requireCheckInMember()) return;
   try {
     const { body } = await fetchJson('/api/checkin/checkout', {
       method: 'POST',

@@ -86,7 +86,8 @@ router.get('/revenue', async (req, res, next) => {
 // Goi sp_BaoCao_CheckInKhungGio (ket hop TONGHOP_CHECKIN_GIO + CHECKIN truc tiep)
 router.get('/checkin-hourly', async (req, res, next) => {
   try {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const tu = parseDateParam(req.query.tuNgay, todayIso);
     const den = parseDateParam(req.query.denNgay, tu ? tu.iso : todayIso);
     const maCN = String(req.query.maCN || '').trim() || null;
