@@ -1,5 +1,5 @@
-/* ==================== TAB 5 (THONG KE) & TAB 6 (SO SANH HIEU NANG) ==================== */
-(function initAnalyticsAndPerf() {
+/* ==================== TAB THONG KE HE THONG ==================== */
+(function initAnalytics() {
   const numFmt = new Intl.NumberFormat('vi-VN');
   const formatVnd = (n) => `${numFmt.format(Number(n || 0))} ₫`;
   const formatDate = (v) => {
@@ -62,33 +62,6 @@
   const statsAlertHead = document.getElementById('statsAlertHead');
   const statsAlertBody = document.getElementById('statsAlertBody');
 
-  /* ---------- DOM: Tab 6 (Perf) ---------- */
-  const btnRunPerfCompare = document.getElementById('btnRunPerfCompare');
-  const perfDbName = document.getElementById('perfDbName');
-  const perfMembersCount = document.getElementById('perfMembersCount');
-  const perfInvoicesCount = document.getElementById('perfInvoicesCount');
-  const perfCheckInsCount = document.getElementById('perfCheckInsCount');
-  const perfAggSub = document.getElementById('perfAggSub');
-  const perfReportType = document.getElementById('perfReportType');
-  const perfBranch = document.getElementById('perfBranch');
-  const perfTuNgay = document.getElementById('perfTuNgay');
-  const perfDenNgay = document.getElementById('perfDenNgay');
-  const perfSlowLabel = document.getElementById('perfSlowLabel');
-  const perfSlowMs = document.getElementById('perfSlowMs');
-  const perfSlowRows = document.getElementById('perfSlowRows');
-  const perfSlowTotal = document.getElementById('perfSlowTotal');
-  const perfFastLabel = document.getElementById('perfFastLabel');
-  const perfFastMs = document.getElementById('perfFastMs');
-  const perfFastRows = document.getElementById('perfFastRows');
-  const perfFastTotal = document.getElementById('perfFastTotal');
-  const perfVerdictBanner = document.getElementById('perfVerdictBanner');
-  const perfMatchBadge = document.getElementById('perfMatchBadge');
-  const perfSpeedupText = document.getElementById('perfSpeedupText');
-  const perfNoteText = document.getElementById('perfNoteText');
-  const perfSampleScope = document.getElementById('perfSampleScope');
-  const perfSampleHead = document.getElementById('perfSampleHead');
-  const perfSampleBody = document.getElementById('perfSampleBody');
-
   const charts = { revenue: null, checkin: null, tiers: null };
   let alertMode = 'expiring';
   let alertData = { expiringSoon: [], inactiveMembers: [] };
@@ -98,7 +71,6 @@
   let lowStockCategoriesLoaded = false;
   let branchesLoaded = false;
   let statsLoadedOnce = false;
-  let perfLoadedOnce = false;
 
   if (statsCheckInDate && !statsCheckInDate.value) {
     statsCheckInDate.value = todayLocalIso();
@@ -111,10 +83,10 @@
       if (!body.ok) return;
       branchesLoaded = true;
       const branches = body.data.branches || [];
-      for (const sel of [statsBranch, perfBranch, lowStockBranch]) {
+      for (const sel of [statsBranch, lowStockBranch]) {
         if (!sel) continue;
         const firstLabel =
-          sel === statsBranch ? 'Toàn hệ thống (12 chi nhánh)' : sel === lowStockBranch ? 'Tất cả chi nhánh' : 'Toàn hệ thống';
+          sel === statsBranch ? 'Toàn hệ thống (12 chi nhánh)' : 'Tất cả chi nhánh';
         const opts = [el('option', '', firstLabel)];
         opts[0].value = '';
         for (const b of branches) {
@@ -552,154 +524,15 @@
     });
   }
 
-  /* ---------- TAB 6: PERF COMPARISON ---------- */
-  async function loadPerfMeta() {
-    await ensureBranches();
-    const body = await getJson('/api/perf/meta');
-    if (!body.ok) return;
-    const c = body.data.counts || {};
-    const r = body.data.ranges || {};
-
-    perfDbName.textContent = c.DatabaseName || 'FitLifeHub';
-    perfMembersCount.textContent = numFmt.format(Number(c.SoHoiVien || 0));
-    perfInvoicesCount.textContent = numFmt.format(Number(c.SoHoaDon || 0));
-    perfCheckInsCount.textContent = numFmt.format(Number(c.SoCheckIn || 0));
-    perfAggSub.textContent = `Bảng tổng hợp: ${numFmt.format(Number(c.SoDongTongHopCheckIn || 0))} dòng`;
-
-    if (r.NgayTongHopMax && perfReportType.value === 'checkin') {
-      const maxIso = new Date(r.NgayTongHopMax).toISOString().slice(0, 10);
-      const minIso = new Date(r.NgayTongHopMin).toISOString().slice(0, 10);
-      perfTuNgay.value = minIso;
-      perfDenNgay.value = maxIso;
-    }
-  }
-
-  async function runPerfCompare() {
-    if (btnRunPerfCompare) btnRunPerfCompare.disabled = true;
-    perfSlowMs.textContent = '...';
-    perfFastMs.textContent = '...';
-
-    try {
-      const params = new URLSearchParams({
-        bao_cao: perfReportType.value || 'doanhthu',
-        tuNgay: perfTuNgay.value || '2026-01-01',
-        denNgay: perfDenNgay.value || '2026-12-31',
-      });
-      if (perfBranch.value) params.set('maCN', perfBranch.value);
-
-      const body = await getJson(`/api/perf/compare?${params.toString()}`);
-      if (!body.ok) {
-        perfSlowMs.textContent = 'Lỗi';
-        perfFastMs.textContent = 'Lỗi';
-        return;
-      }
-
-      const d = body.data;
-      const isMoney = d.baoCao === 'doanhthu';
-      const fmtTotal = (v) => (isMoney ? formatVnd(v) : `${numFmt.format(Number(v || 0))} lượt`);
-
-      perfSlowLabel.textContent = d.unoptimized.label;
-      perfSlowMs.textContent = `${d.unoptimized.elapsedMs} ms`;
-      perfSlowRows.textContent = numFmt.format(d.unoptimized.rowCount);
-      perfSlowTotal.textContent = fmtTotal(d.unoptimized.totalValue);
-
-      perfFastLabel.textContent = d.optimized.label;
-      perfFastMs.textContent = `${d.optimized.elapsedMs} ms`;
-      perfFastRows.textContent = numFmt.format(d.optimized.rowCount);
-      perfFastTotal.textContent = fmtTotal(d.optimized.totalValue);
-
-      perfVerdictBanner.classList.remove('hidden');
-      perfMatchBadge.className = d.resultsMatch
-        ? 'status-badge status-active'
-        : 'status-badge status-paused';
-      perfMatchBadge.textContent = d.resultsMatch
-        ? 'Kết quả 2 phương án trùng khớp 100%'
-        : 'Số dòng khác nhau (xem ghi chú)';
-
-      if (d.speedup === null || d.speedup === undefined) {
-        perfSpeedupText.textContent = `${d.unoptimized.elapsedMs} ms → ${d.optimized.elapsedMs} ms`;
-      } else if (d.speedup > 1) {
-        perfSpeedupText.textContent = `Phương án tối ưu nhanh hơn ${d.speedup}× (${d.unoptimized.elapsedMs} ms → ${d.optimized.elapsedMs} ms)`;
-      } else if (d.speedup === 1) {
-        perfSpeedupText.textContent = `Thời gian tương đương 1× (${d.unoptimized.elapsedMs} ms → ${d.optimized.elapsedMs} ms)`;
-      } else {
-        perfSpeedupText.textContent = `Chưa nhanh hơn ở tập dữ liệu hiện tại (tỷ lệ ${d.speedup}× · ${d.unoptimized.elapsedMs} ms → ${d.optimized.elapsedMs} ms)`;
-      }
-      perfNoteText.textContent = d.note || `Phạm vi đo: ${d.filterText}`;
-      perfSampleScope.textContent = d.filterText;
-
-      if (isMoney) {
-        perfSampleHead.innerHTML =
-          '<tr><th>Chi nhánh</th><th>Tháng / Năm</th><th class="num">Số hóa đơn</th><th class="num">Doanh thu</th></tr>';
-        if (!d.sampleRows.length) {
-          perfSampleBody.innerHTML =
-            '<tr><td colspan="4" class="table-state">Chưa có dữ liệu hóa đơn trong khoảng thời gian này.</td></tr>';
-        } else {
-          perfSampleBody.replaceChildren(
-            ...d.sampleRows.map((row) => {
-              const tr = document.createElement('tr');
-              tr.append(
-                el('td', '', row.TenCN || row.MaCN),
-                el('td', '', `${String(row.Thang).padStart(2, '0')}/${row.Nam}`),
-                el('td', 'num', numFmt.format(Number(row.SoHoaDon || 0))),
-                el('td', 'num', formatVnd(row.DoanhThu))
-              );
-              return tr;
-            })
-          );
-        }
-      } else {
-        perfSampleHead.innerHTML =
-          '<tr><th>Ngày</th><th>Chi nhánh</th><th class="num">Giờ</th><th class="num">Số lượt vào</th></tr>';
-        if (!d.sampleRows.length) {
-          perfSampleBody.innerHTML =
-            '<tr><td colspan="4" class="table-state">Chưa có dữ liệu check-in trong khoảng ngày này.</td></tr>';
-        } else {
-          perfSampleBody.replaceChildren(
-            ...d.sampleRows.map((row) => {
-              const tr = document.createElement('tr');
-              tr.append(
-                el('td', '', formatDate(row.Ngay)),
-                el('td', '', row.MaCN),
-                el('td', 'num', `${String(row.Gio).padStart(2, '0')}:00`),
-                el('td', 'num', numFmt.format(Number(row.SoLuotVao || 0)))
-              );
-              return tr;
-            })
-          );
-        }
-      }
-    } finally {
-      if (btnRunPerfCompare) btnRunPerfCompare.disabled = false;
-    }
-  }
-
-  if (btnRunPerfCompare) btnRunPerfCompare.addEventListener('click', runPerfCompare);
-  if (perfReportType) {
-    perfReportType.addEventListener('change', async () => {
-      await loadPerfMeta();
-      runPerfCompare();
-    });
-  }
-
   window.addEventListener('fitlife:tabchange', (e) => {
-    const tab = e.detail?.tab;
-    if (tab === 'stats' && !statsLoadedOnce) {
+    if (e.detail?.tab === 'stats' && !statsLoadedOnce) {
       statsLoadedOnce = true;
       loadAllStats();
-    } else if (tab === 'perf' && !perfLoadedOnce) {
-      perfLoadedOnce = true;
-      loadPerfMeta().then(runPerfCompare);
     }
   });
 
-  // Neu nguoi dung mo thang bang hash #stats hoac #perf
-  const hash = window.location.hash.replace('#', '');
-  if (hash === 'stats') {
+  if (window.location.hash.replace('#', '') === 'stats') {
     statsLoadedOnce = true;
     loadAllStats();
-  } else if (hash === 'perf') {
-    perfLoadedOnce = true;
-    loadPerfMeta().then(runPerfCompare);
   }
 })();
