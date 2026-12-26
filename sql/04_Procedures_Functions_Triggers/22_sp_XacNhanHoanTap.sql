@@ -7,7 +7,7 @@
 -- =====================================================================
 -- Input: @MaLH CHAR(10), @DiemDanhGia TINYINT (1-5)
 -- Output: Result set (MaLH, MaDKG, SoBuoiConLaiMoi, DiemDanhGia)
--- Logic: Chỉ chuyển 'Đã đặt' -> 'Đã hoàn thành'
+-- Logic: Chỉ chuyển 'Đã đặt' -> 'Đã hoàn thành', và chỉ khi buổi tập đã diễn ra (RB30)
 --        Giảm SoBuoiConLai 1 (nếu PT 1-1)
 --        Ghi DiemDanhGia (1-5)
 -- =====================================================================
@@ -33,6 +33,7 @@ BEGIN
             @TrangThaiCu NVARCHAR(20),
             @MaDKG CHAR(10),
             @MaPT CHAR(10),
+            @NgayGioTap DATETIME2,
             @SoBuoiConLaiMoi INT;
 
     BEGIN TRY
@@ -52,7 +53,7 @@ BEGIN
             THROW 63001, N'Điểm đánh giá phải từ 1 đến 5.', 1;
 
         -- Lấy thông tin lịch hẹn
-        SELECT @TrangThaiCu = TrangThai, @MaDKG = MaDKG, @MaPT = MaPT
+        SELECT @TrangThaiCu = TrangThai, @MaDKG = MaDKG, @MaPT = MaPT, @NgayGioTap = NgayGioTap
         FROM dbo.LICHHENPT
         WHERE MaLH = @MaLH;
 
@@ -61,6 +62,10 @@ BEGIN
 
         IF @TrangThaiCu <> N'Đã đặt'
             THROW 63003, N'Chỉ xác nhận hoàn thành lịch ở trạng thái ''Đã đặt''.', 1;
+
+        -- RB30: chỉ xác nhận khi buổi tập đã diễn ra
+        IF @NgayGioTap > SYSDATETIME()
+            THROW 63005, N'Buổi tập chưa diễn ra, chưa thể xác nhận hoàn thành.', 1;
 
         -- Cập nhật LICHHENPT
         UPDATE dbo.LICHHENPT
@@ -104,7 +109,7 @@ BEGIN
         ELSE IF @SavepointCreated = 1 AND XACT_STATE() = 1
             ROLLBACK TRANSACTION sp_XacNhanHoanTap_Savepoint;
 
-        -- Ném lại lỗi gốc, giữ nguyên mã (63001..63004, lỗi ràng buộc, lỗi trigger...).
+        -- Ném lại lỗi gốc, giữ nguyên mã (63001..63005, lỗi ràng buộc, lỗi trigger...).
         THROW;
     END CATCH;
 END;

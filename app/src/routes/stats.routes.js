@@ -131,6 +131,8 @@ router.get('/checkin-hourly', async (req, res, next) => {
           MaCN: r.MaCN,
           TenCN: r.TenCN,
           SoLuotVao: r.SoLuotVao,
+          SucChua: r.SucChua,
+          TyLeLapDay: r.TyLeLapDay,
           Nguon: r.Nguon,
         })),
       },

@@ -92,6 +92,8 @@ BEGIN TRY
         @NgayGioTap = @Lot1, @ThoiLuongPhut = 60;
 
     DECLARE @MaLH CHAR(10) = (SELECT MaLH FROM @KQ);
+    -- Giả lập buổi tập đã diễn ra (RB30): lùi lịch về quá khứ
+    UPDATE dbo.LICHHENPT SET NgayGioTap = DATEADD(DAY, -14, NgayGioTap) WHERE MaLH = @MaLH;
     PRINT N'[Case 1] Created schedule: MaLH=' + @MaLH;
 
     -- Xác nhận hoàn thành với điểm 5
@@ -162,6 +164,8 @@ BEGIN TRY
         @NgayGioTap = @Lot2, @ThoiLuongPhut = 60;
 
     DECLARE @MaLH2 CHAR(10) = (SELECT MaLH FROM @KQ2);
+    -- Giả lập buổi tập đã diễn ra (RB30): lùi lịch về quá khứ
+    UPDATE dbo.LICHHENPT SET NgayGioTap = DATEADD(DAY, -14, NgayGioTap) WHERE MaLH = @MaLH2;
 
     -- Xác nhận hoàn thành với điểm 1
     DECLARE @KQ_XacNhan2 TABLE (MaLH CHAR(10), MaDKG CHAR(10), SoBuoiConLaiMoi INT, DiemDanhGia TINYINT);
@@ -306,6 +310,8 @@ BEGIN TRY
         @NgayGioTap = @Lot6, @ThoiLuongPhut = 60;
 
     DECLARE @MaLH6 CHAR(10) = (SELECT MaLH FROM @KQ6);
+    -- Giả lập buổi tập đã diễn ra (RB30): lùi lịch về quá khứ
+    UPDATE dbo.LICHHENPT SET NgayGioTap = DATEADD(DAY, -14, NgayGioTap) WHERE MaLH = @MaLH6;
 
     -- Xác nhận hoàn thành lần 1
     EXEC dbo.sp_XacNhanHoanTap @MaLH = @MaLH6, @DiemDanhGia = 5;
@@ -353,6 +359,8 @@ BEGIN TRY
         @NgayGioTap = @Lot7, @ThoiLuongPhut = 60;
 
     DECLARE @MaLH7 CHAR(10) = (SELECT MaLH FROM @KQ7);
+    -- Giả lập buổi tập đã diễn ra (RB30): lùi lịch về quá khứ
+    UPDATE dbo.LICHHENPT SET NgayGioTap = DATEADD(DAY, -14, NgayGioTap) WHERE MaLH = @MaLH7;
 
     -- Xác nhận trong transaction ngoài
     DECLARE @KQ_XacNhan7 TABLE (MaLH CHAR(10), MaDKG CHAR(10), SoBuoiConLaiMoi INT, DiemDanhGia TINYINT);
@@ -395,6 +403,8 @@ BEGIN TRY
     COMMIT TRANSACTION;
 
     DECLARE @MaLH8 CHAR(10) = (SELECT MaLH FROM @KQ8);
+    -- Giả lập buổi tập đã diễn ra (RB30): lùi lịch về quá khứ
+    UPDATE dbo.LICHHENPT SET NgayGioTap = DATEADD(DAY, -14, NgayGioTap) WHERE MaLH = @MaLH8;
 
     BEGIN TRY
         EXEC dbo.sp_XacNhanHoanTap @MaLH = @MaLH8, @DiemDanhGia = 5;
@@ -445,6 +455,8 @@ BEGIN TRY
         @MaDKG = @MaDKG, @MaPT = N'NV0001', @MaCN = N'CN001',
         @NgayGioTap = @Lot9, @ThoiLuongPhut = 60;
     DECLARE @MaLH9 CHAR(10) = (SELECT MaLH FROM @KQ9);
+    -- Giả lập buổi tập đã diễn ra (RB30): lùi lịch về quá khứ
+    UPDATE dbo.LICHHENPT SET NgayGioTap = DATEADD(DAY, -14, NgayGioTap) WHERE MaLH = @MaLH9;
     DECLARE @SoBuoiTruoc9 INT = (SELECT SoBuoiConLai FROM dbo.DANGKYGOI WHERE MaDKG = @MaDKG);
     DECLARE @Loi9 INT = 0;
 
@@ -473,6 +485,49 @@ BEGIN CATCH
 END CATCH;
 GO
 DROP TRIGGER IF EXISTS dbo.trg_TEST_TuChoiHoanTap;
+GO
+
+-- =====================================================================
+-- Case 10: Buổi tập chưa diễn ra -> 63005 (RB30), không trừ buổi
+-- =====================================================================
+BEGIN TRANSACTION;
+BEGIN TRY
+    DECLARE @MaDKG CHAR(10);
+    SELECT TOP 1 @MaDKG = MaDKG
+    FROM dbo.DANGKYGOI
+    WHERE MaHV = N'HV0001'
+      AND MaGoi IN (SELECT MaGoi FROM dbo.GOIPT)
+      AND TrangThai = N'Đang hoạt động'
+      AND NgayHetHan > CAST(SYSDATETIME() AS DATE);
+
+    DECLARE @Lot10 DATETIME2 = DATEADD(HOUR, 15, CAST(DATEADD(DAY, 1, CAST(SYSDATETIME() AS DATE)) AS DATETIME2));
+    DECLARE @KQ10 TABLE (MaLH CHAR(10), MaDKG CHAR(10), MaPT CHAR(10), MaCN CHAR(5), NgayGioTap DATETIME2, TrangThai NVARCHAR(20));
+    INSERT INTO @KQ10
+    EXEC dbo.sp_DatLichPT
+        @MaDKG = @MaDKG, @MaPT = N'NV0001', @MaCN = N'CN001',
+        @NgayGioTap = @Lot10, @ThoiLuongPhut = 60;
+
+    DECLARE @MaLH10 CHAR(10) = (SELECT MaLH FROM @KQ10);
+    DECLARE @SoBuoiTruoc10 INT = (SELECT SoBuoiConLai FROM dbo.DANGKYGOI WHERE MaDKG = @MaDKG);
+
+    BEGIN TRY
+        EXEC dbo.sp_XacNhanHoanTap @MaLH = @MaLH10, @DiemDanhGia = 5;
+        THROW 59997, N'Case 10: Kỳ vọng lỗi 63005 nhưng SP đã thành công.', 1;
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 63005 THROW;
+        IF (SELECT TrangThai FROM dbo.LICHHENPT WHERE MaLH = @MaLH10) <> N'Đã đặt'
+           OR (SELECT SoBuoiConLai FROM dbo.DANGKYGOI WHERE MaDKG = @MaDKG) <> @SoBuoiTruoc10
+            THROW 59998, N'Case 10: Dữ liệu bị thay đổi dù lỗi.', 1;
+    END CATCH;
+
+    ROLLBACK TRANSACTION;
+    PRINT N'Case 10 PASS: Buổi tập chưa diễn ra -> 63005, không trừ buổi.';
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
 GO
 
 -- =====================================================================

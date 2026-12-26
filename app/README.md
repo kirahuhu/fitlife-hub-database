@@ -9,7 +9,7 @@
 ---
 
 ## 2. Yêu cầu chuẩn bị SQL Server trên máy
-1. Cài **SQL Server 2022 trở lên** và đã dựng sạch database `FitLifeHub` bằng 18 file SQL lõi (xem mục *"Cách dựng DB trên máy"* trong `TASKS_TuanCuoi.md`, nhớ thêm cờ `-I` khi chạy `sqlcmd`).
+1. Cài **SQL Server 2022 trở lên** và dựng database `FitLifeHub` bằng `deploy_on.sql` (xem mục 2 trong [README ở thư mục gốc](../README.md)).
 2. Trong **SQL Server Configuration Manager**:
    - Bật **TCP/IP** cho instance của bạn (`Protocols for MSSQLSERVER` hoặc `Protocols for SQLEXPRESS`).
    - Tab **IP Addresses → IPAll**: xóa trống `TCP Dynamic Ports`, đặt `TCP Port = 1433`.
