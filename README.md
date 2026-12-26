@@ -1,353 +1,244 @@
-# FitLife Hub Database Project
+# FitLife Hub: cơ sở dữ liệu quản lý chuỗi phòng tập
 
-**CSC12002 – Cơ sở dữ liệu nâng cao** · **Mã đồ án:** 2627.ADB.01 · **Nhóm:** 02  
-**Trường:** Đại học Khoa học Tự nhiên – ĐHQG TP.HCM  
-**Giảng viên hướng dẫn:** TS. Vũ Thị Mỹ Hằng, ThS. Tiết Gia Hồng
+Đồ án môn CSC12002 (Cơ sở dữ liệu nâng cao), mã đồ án 2627.ADB.01, Nhóm 02, Trường ĐH Khoa học Tự nhiên, ĐHQG TP.HCM.
 
----
+Giảng viên hướng dẫn: TS. Vũ Thị Mỹ Hằng, ThS. Tiết Gia Hồng.
 
-## 1. Tổng quan dự án
+Hệ thống quản lý 12 chi nhánh phòng tập: hội viên, gói tập, hóa đơn, lịch PT, check-in, tồn kho, nhân sự và báo cáo. Đồ án gồm cơ sở dữ liệu SQL Server và một trang web gọi các thủ tục trong cơ sở dữ liệu đó.
 
-**FitLife Hub** là hệ thống quản lý chuỗi 12 chi nhánh phòng tập. Dự án xây dựng cơ sở dữ liệu quan hệ trên Microsoft SQL Server và ứng dụng web để minh họa, kiểm tra một số nghiệp vụ chính.
+**Để chạy đồ án, làm lần lượt 4 bước:** [cài phần mềm](#1-cài-phần-mềm) → [dựng database](#2-dựng-database) → [cho phép web kết nối](#3-cho-phép-web-kết-nối-sql-server) → [chạy web](#4-chạy-web).
 
-Các nghiệp vụ tiêu biểu:
+Nếu chỉ xem phần cơ sở dữ liệu thì dừng ở bước 2.
 
-- Quản lý chi nhánh, tiện ích, nhân viên và lịch sử công tác.
-- Quản lý hội viên, đăng ký gói, hạng thành viên và điểm Loyalty.
-- Quản lý sản phẩm, tồn kho, lập hóa đơn và thanh toán.
-- Đặt lịch huấn luyện viên cá nhân (PT), check-in/check-out.
-- Thống kê doanh thu, hiệu suất PT và hoạt động kinh doanh.
+**Năm vấn đề thiết kế chính**
 
-### Các vấn đề thiết kế trọng tâm
+1. Check-in giờ cao điểm: nhiều người quẹt thẻ cùng lúc mà không nghẽn.
+2. Đặt lịch PT: không để hai người đặt trùng giờ của một huấn luyện viên.
+3. Báo cáo toàn chuỗi: vẫn nhanh khi có hàng triệu lượt check-in.
+4. Hạng hội viên và điểm Loyalty: cập nhật ngay khi thanh toán.
+5. Hoa hồng PT: tính đúng chi nhánh khi huấn luyện viên chuyển nơi làm việc.
 
-1. Tối ưu check-in giờ cao điểm (mục tiêu thiết kế dưới 50 ms).
-2. Ngăn đặt trùng lịch PT khi có nhiều giao dịch đồng thời.
-3. Kiểm soát tăng trưởng dữ liệu và hiệu năng truy vấn báo cáo.
-4. Cập nhật hạng hội viên và điểm Loyalty nhất quán.
-5. Tính hoa hồng PT dựa trên lịch sử công tác chính xác.
+**Cơ sở dữ liệu** gồm 16 bảng nghiệp vụ, theo 38 ràng buộc nghiệp vụ (RB01 đến RB38):
 
----
-
-## 2. Công nghệ sử dụng
-
-| Thành phần | Công nghệ |
-|---|---|
-| Hệ quản trị CSDL | Microsoft SQL Server 2022 Developer |
-| Ngôn ngữ CSDL | T-SQL, Unicode (`NVARCHAR`) |
-| Ứng dụng web | Node.js, Express.js |
-| Kết nối web – SQL Server | `mssql` |
-| Cấu hình ứng dụng | `dotenv` |
-| Công cụ | SSMS, VS Code, `sqlcmd`, Git, GitHub |
-
-**Yêu cầu đề nghị:** Windows 10/11, SQL Server 2022 (hoặc phiên bản tương thích đã kiểm thử), SSMS, Node.js 20 LTS trở lên và Git.
-
----
-
-## 3. Kiến trúc cơ sở dữ liệu
-
-### 3.1. Mô hình dữ liệu
-
-Cơ sở dữ liệu gồm **16 bảng chính**, chia thành 4 nhóm nghiệp vụ:
-
-| Nhóm | Các bảng |
+| Nhóm | Bảng |
 |---|---|
 | Hội viên | `HOIVIEN`, `DANGKYGOI`, `CHECKIN`, `LICHHENPT` |
 | Bán hàng | `HOADON`, `CHITIETBANHANG`, `SANPHAM`, `TONKHO` |
-| Chi nhánh & danh mục | `CHINHANH`, `CHINHANH_TIENICH`, `GOIDICHVU`, `GOIPT` |
+| Chi nhánh và danh mục | `CHINHANH`, `CHINHANH_TIENICH`, `GOIDICHVU`, `GOIPT` |
 | Nhân sự | `NHANVIEN`, `HLV`, `QUANLYCN`, `CONGTAC` |
 
-Thiết kế theo dõi **38 ràng buộc nghiệp vụ (RB01–RB38)**, bao phủ định danh hội viên, hạng thành viên, tồn kho, hóa đơn, lịch PT, check-in/out và nhân sự.
-
-### 3.2. Các đối tượng CSDL chính
-
-| Loại | Số lượng | Thành phần tiêu biểu |
-|---|---:|---|
-| Stored Procedure | 5 | `sp_LapHoaDon`, `sp_ThanhToanHoaDon`, `sp_DatLichPT`, `sp_CheckIn`, `sp_CheckOut` |
-| Function (inline TVF) | 2 | `fn_KiemTraQuyenCheckIn`, `fn_LayChiNhanhTheoThoiDiem` |
-| Trigger | 1 | `trg_LICHHENPT_KhongTrungLich` |
-| View | 4 | `vw_HoVien_GoiHieuLich`, `vw_HoaDon_ThanhToan`, `vw_Checkin_Stats`, `vw_LichSuCongTac` |
-| Sequence | 3 | `Seq_MaHD`, `Seq_MaDKG`, `Seq_MaLH` |
-| Table-Valued Parameter | 1 | `TTp_ChiTietHoaDon` |
-
-### 3.3. Index và phân vùng
-
-- Thiết kế gồm 48 index: 15 clustered primary key, 1 nonclustered primary key cho `CHECKIN`, 27 nonclustered và 5 filtered index.
-- Bảng `CHECKIN` được partition theo `TGVao`, sử dụng `PF_CheckIn_ByMonth` và `PS_CheckIn_ByMonth` (RANGE RIGHT, 14 partition theo thiết kế).
-- Các index trọng tâm của `CHECKIN` gồm khóa chính nonclustered, clustered index phân vùng theo thời gian và unique index theo hội viên/thời điểm vào.
+Ngoài ra có bảng `TONGHOP_CHECKIN_GIO` lưu sẵn số lượt check-in theo giờ để báo cáo chạy nhanh.
 
 ---
 
-## 4. Cấu trúc thư mục
+## 1. Cài phần mềm
 
-```text
-FitLifeHub_Database_Project/
-├── app/                         # Ứng dụng web Node.js/Express
-├── docs/                        # Đề cương và tài liệu thiết kế
-├── sql/
-│   ├── 00_Database/             # Tạo database
-│   ├── 01_Tables/                # Tạo bảng
-│   ├── 02_Constraints/           # PK, FK, CHECK, DEFAULT, UNIQUE
-│   ├── 03_Indexes_Partitions/    # Index và partition
-│   ├── 04_Procedures_Functions_Triggers/
-│   ├── 06_Data/                  # Dữ liệu mẫu
-│   ├── 06_Query_Scenarios/       # Các kịch bản truy vấn
-│   ├── 07_Benchmarks/            # Bộ đo hiệu năng
-│   └── 08_Tests/                 # Functional, concurrency, performance tests
-├── reports/                      # Báo cáo thiết kế và thực thi
-├── results/                      # Log, kết quả benchmark, execution plan, ảnh
-├── resources/                    # Sơ đồ và dữ liệu tham khảo
-└── README.md
-```
+| Phần mềm | Phiên bản | Dùng để |
+|---|---|---|
+| SQL Server (Developer hoặc Express) | 2022 trở lên, bản nhóm dùng là 2025 | Chạy database |
+| SQL Server Management Studio (SSMS) | 19 trở lên | Xem dữ liệu, chạy demo |
+| sqlcmd | Bản đi kèm SQL Server hoặc SSMS | Dựng database |
+| Node.js | 18 trở lên | Chạy web |
 
-Tên hoặc vị trí một số thư mục test có thể thay đổi theo phiên bản repository; hãy ưu tiên kiểm tra trực tiếp các thư mục `sql/08_Tests/` và `tests/` trước khi chạy test.
-
----
-
-## 5. Hướng dẫn triển khai cơ sở dữ liệu
-
-### 5.1. Chuẩn bị SQL Server
-
-1. Cài đặt và khởi động SQL Server.
-2. Mở SSMS, kết nối tới đúng SQL Server instance trên máy.
-3. Tải hoặc clone toàn bộ repository về máy.
-4. Mở các script trong thư mục `sql/` bằng SSMS hoặc chạy bằng `sqlcmd`.
-
-### 5.2. Thứ tự triển khai lần đầu
-
-Chạy các script theo thứ tự phụ thuộc dưới đây:
-
-| Bước | Script | Mục đích |
-|---:|---|---|
-| 1 | `sql/00_Database/00_CreateDatabase.sql` | Tạo database `FitLifeHub` |
-| 2 | `sql/03_Indexes_Partitions/01_Partitioning_CheckIn.sql` | Tạo cấu trúc partition cho `CHECKIN` |
-| 3 | `sql/01_Tables/02_CreateTables.sql` | Tạo 16 bảng |
-| 4 | `sql/02_Constraints/03_Constraints.sql` | Tạo các ràng buộc |
-| 5 | `sql/03_Indexes_Partitions/04_Indexes.sql` | Tạo index |
-| 6 | `sql/03_Indexes_Partitions/05_VerifySchema.sql` | Kiểm tra cấu trúc |
-| 7 | `sql/06_Data/01_SeedReferenceData.sql` | Nạp dữ liệu tham chiếu/mẫu |
-| 8 | Các script trong `sql/04_Procedures_Functions_Triggers/` | Tạo procedure, function, trigger, view và sequence |
-
-Trong SSMS, chọn **New Query**, mở từng file và thực thi theo thứ tự trên. Đọc kết quả từng bước và xử lý lỗi trước khi chuyển sang bước tiếp theo.
-
-**Có thể chạy bằng `sqlcmd`** (PowerShell). Thay `YOUR_SQL_SERVER` bằng tên server/instance trên máy đang triển khai:
+Mở PowerShell và kiểm tra:
 
 ```powershell
-$server = "YOUR_SQL_SERVER"
-
-sqlcmd -S $server -E -C -b -f 65001 -i "sql\00_Database\00_CreateDatabase.sql"
-sqlcmd -S $server -E -C -b -f 65001 -i "sql\03_Indexes_Partitions\01_Partitioning_CheckIn.sql"
-sqlcmd -S $server -E -C -b -f 65001 -i "sql\01_Tables\02_CreateTables.sql"
-sqlcmd -S $server -E -C -b -f 65001 -i "sql\02_Constraints\03_Constraints.sql"
-sqlcmd -S $server -E -C -b -f 65001 -i "sql\03_Indexes_Partitions\04_Indexes.sql"
-sqlcmd -S $server -E -C -b -f 65001 -i "sql\03_Indexes_Partitions\05_VerifySchema.sql"
-sqlcmd -S $server -E -C -b -f 65001 -i "sql\06_Data\01_SeedReferenceData.sql"
+sqlcmd -?
+node -v
 ```
 
-Lệnh trên sử dụng Windows Authentication (`-E`). Nếu môi trường dùng SQL Server Authentication, hãy chọn phương thức đăng nhập phù hợp và không ghi mật khẩu trực tiếp vào README hoặc Git.
+Nếu báo không tìm thấy lệnh ngay sau khi cài, đóng PowerShell rồi mở lại.
 
-### 5.3. Lưu ý khi triển khai
+**Tên server:** các lệnh bên dưới dùng `localhost`, tức SQL Server cài mặc định. Nếu cài bản Express thì thay `localhost` bằng `.\SQLEXPRESS`.
 
-- `03_Constraints.sql` được thiết kế để chạy lần đầu; không chạy lặp nếu script không hỗ trợ tạo lại object.
-- Các script programmable object sử dụng `CREATE OR ALTER` có thể được triển khai lại an toàn theo thiết kế.
-- Script seed có cơ chế chống nạp trùng theo thiết kế; vẫn cần kiểm tra nội dung script trước khi chạy lại.
-- Không chạy `99_Reset_DevOnly.sql` trên database có dữ liệu cần giữ lại.
-- Các tác vụ benchmark sử dụng database riêng `FitLifeHub_Benchmark`, không phải database vận hành `FitLifeHub`.
+Nên đặt thư mục đồ án ở đường dẫn không có dấu cách, ví dụ `D:\fitlife-hub-database`.
 
-### 5.4. Cấu hình tài khoản cho ứng dụng web
+## 2. Dựng database
 
-Ứng dụng web cần một SQL Server login được ánh xạ tới database user trong `FitLifeHub`. Cấu hình hiện dùng tên đăng nhập `fitlife_app`.
+Mở PowerShell **tại thư mục gốc của đồ án** (thư mục chứa file `deploy_on.sql`), rồi chạy:
 
-Đảm bảo tài khoản đã được tạo, được cấp quyền cần thiết trên các bảng/view và stored procedure mà ứng dụng sử dụng. Mật khẩu phải được cấu hình riêng trên từng máy; **không đưa mật khẩu thật vào README hoặc repository**.
+```powershell
+sqlcmd -S localhost -E -C -I -b -f 65001 -i deploy_on.sql
+```
 
----
+Lệnh này tạo database `FitLifeHub` gồm bảng, ràng buộc, phân vùng, chỉ mục, thủ tục, trigger, phân quyền và dữ liệu mẫu. Chạy xong, màn hình có dòng `DEPLOYMENT COMPLETE`.
 
-## 6. Cài đặt và chạy ứng dụng web
+Kiểm tra nhanh, kết quả phải là 12 chi nhánh và 40 hội viên:
 
-Ứng dụng web nằm trong thư mục `app/`. Các bước dưới đây dành cho máy Windows đã cài Node.js và đã triển khai database theo Mục 5.
+```powershell
+sqlcmd -S localhost -E -C -d FitLifeHub -Q "SELECT (SELECT COUNT(*) FROM CHINHANH) AS ChiNhanh, (SELECT COUNT(*) FROM HOIVIEN) AS HoiVien"
+```
 
-### 6.1. Cài đặt thư viện
+**Lưu ý**
+- Không bỏ `-I`. Thiếu tùy chọn này, lệnh ghi vào các bảng có chỉ mục lọc sẽ báo lỗi 1934.
+- File này chỉ chạy một lần trên máy chưa có `FitLifeHub`. Muốn dựng lại từ đầu thì xóa database cũ bằng lệnh dưới, sau đó chạy lại `deploy_on.sql`. **Lệnh này xóa toàn bộ dữ liệu trong `FitLifeHub`.**
 
-Mở PowerShell tại thư mục gốc repository:
+```powershell
+sqlcmd -S localhost -E -C -b -f 65001 -i sql/99_Reset_DevOnly.sql
+```
+
+## 3. Cho phép web kết nối SQL Server
+
+Web kết nối qua cổng 1433 bằng một tài khoản SQL riêng tên `fitlife_app`. Phần này chỉ làm một lần trên mỗi máy.
+
+**3.1. Bật cổng 1433**
+
+1. Bấm `Win + R`, gõ `SQLServerManager17.msc` rồi Enter. Với SQL Server 2022 thì gõ `SQLServerManager16.msc`.
+2. Mở **SQL Server Network Configuration → Protocols for MSSQLSERVER** (bản Express là `Protocols for SQLEXPRESS`). Chọn dòng **không** có chữ `(32bit)`.
+3. Chuột phải **TCP/IP**, chọn **Enable**.
+4. Nhấp đúp **TCP/IP**, qua tab **IP Addresses**, kéo xuống mục **IPAll**.
+5. Xóa trống ô **TCP Dynamic Ports**, nhập `1433` vào ô **TCP Port**, bấm **OK**. Nếu máy đã có sẵn giá trị này thì để nguyên.
+
+**3.2. Tạo tài khoản cho web**
+
+Mở SSMS, kết nối bằng Windows Authentication, bấm **New Query**, dán đoạn sau rồi bấm F5:
+
+```sql
+USE master;
+-- Cho phép đăng nhập bằng cả tài khoản Windows và tài khoản SQL
+EXEC xp_instance_regwrite N'HKEY_LOCAL_MACHINE',
+     N'Software\Microsoft\MSSQLServer\MSSQLServer', N'LoginMode', REG_DWORD, 2;
+IF SUSER_ID(N'fitlife_app') IS NULL
+    CREATE LOGIN fitlife_app WITH PASSWORD = N'FitLife@2026!', CHECK_POLICY = OFF;
+GO
+USE FitLifeHub;
+IF DATABASE_PRINCIPAL_ID(N'fitlife_app') IS NULL
+    CREATE USER fitlife_app FOR LOGIN fitlife_app;
+ALTER ROLE r_WebApp ADD MEMBER fitlife_app;
+```
+
+Tài khoản này được đọc mọi bảng nhưng không được ghi trực tiếp vào bảng. Mọi thao tác ghi của web đều đi qua thủ tục. Mật khẩu trên chỉ dùng để chạy thử trên máy cá nhân.
+
+**3.3. Khởi động lại SQL Server**
+
+Trong cửa sổ ở bước 3.1, chọn **SQL Server Services**, chuột phải **SQL Server (MSSQLSERVER)**, chọn **Restart**. Cổng và kiểu đăng nhập mới chỉ có hiệu lực sau bước này.
+
+**3.4. Kiểm tra**
+
+```powershell
+sqlcmd -S tcp:localhost,1433 -U fitlife_app -P "FitLife@2026!" -C -d FitLifeHub -Q "SELECT COUNT(*) AS HoiVien FROM HOIVIEN"
+```
+
+Ra số hội viên là được.
+
+## 4. Chạy web
+
+Tại thư mục gốc của đồ án:
 
 ```powershell
 cd app
 npm install
-```
-
-### 6.2. Tạo cấu hình môi trường
-
-Tạo file `.env` từ file mẫu:
-
-```powershell
 Copy-Item .env.example .env
+notepad .env
 ```
 
-Mở `app/.env` và điền thông tin kết nối SQL Server theo các biến được khai báo trong `.env.example`. Kiểm tra kỹ server/instance, database (`FitLifeHub`), username và password. Không chia sẻ hoặc commit file `.env`.
+Trong Notepad, sửa dòng `DB_PASSWORD` thành như sau, rồi lưu lại:
 
-### 6.3. Kiểm tra kết nối database
+```
+DB_PASSWORD=FitLife@2026!
+```
 
-Tại thư mục `app`, chạy:
+Kiểm tra kết nối rồi chạy web:
 
 ```powershell
 npm run test:db
+npm start
 ```
 
-Lệnh này chạy script `src/testConnection.js` để kiểm tra kết nối và các thao tác database được định nghĩa trong bài test. Chỉ tiếp tục khi kết quả kiểm tra thành công.
+- `test:db` in `OK` kèm tên server là đã kết nối được. Hai dòng sau có mã lỗi `54001` và `51001` là đúng, vì chương trình cố ý thử hai trường hợp bị từ chối.
+- Mở trình duyệt tại **http://localhost:3000**. Muốn tắt web thì bấm `Ctrl + C` trong PowerShell.
 
-### 6.4. Khởi động website
+### Thử nhanh các chức năng
+
+Database mới dựng chưa có hóa đơn và lượt check-in, nên hãy thử theo thứ tự này:
+
+| Thứ tự | Trang trên web | Việc cần thử | Thủ tục được gọi |
+|---|---|---|---|
+| 1 | Quản lý hội viên | Tìm, thêm, sửa hoặc ngừng hội viên | `sp_ThemHoiVien`, `sp_CapNhatHoiVien`, `sp_NgungHoiVien` |
+| 2 | Hóa đơn & Thanh toán | Lập hóa đơn gói Gym và một gói PT 1-1 cho `HV0003`, chi nhánh `CN001`, rồi thanh toán | `sp_LapHoaDon`, `sp_ThanhToanHoaDon` |
+| 3 | Check-in / Check-out | Cho `HV0003` vào `CN001`, sau đó cho ra | `sp_CheckIn`, `sp_CheckOut` |
+| 4 | Lịch PT & Báo cáo PT | Đặt lịch cho `HV0003` với PT `NV0001` tại `CN001`, thử đặt trùng giờ để thấy bị từ chối. Nút Hoàn tập chỉ dùng được khi đã tới giờ tập | `sp_DatLichPT`, `sp_HuyLichPT`, `sp_XacNhanHoanTap` |
+| 5 | Điều chuyển nhân sự | Chuyển một nhân viên sang chi nhánh khác, xem lịch sử công tác | `sp_DieuChuyenNV` |
+| 6 | Thống kê hệ thống | Xem doanh thu, lượt vào theo giờ, hạng hội viên, tồn kho thấp | Truy vấn và thủ tục báo cáo |
+
+`HV0001` và `HV0002` đang ở trạng thái "Ngưng hoạt động", nên hãy dùng từ `HV0003` trở đi.
+
+## 5. Đo hiệu năng
+
+Lệnh dưới tạo database riêng `FitLifeHub_Benchmark` với 1.000.000 lượt check-in, 120.000 hóa đơn và 100.000 hội viên, rồi đo các truy vấn khi có và không có chỉ mục, phân vùng.
 
 ```powershell
-npm run dev
+cd sql/07_Benchmarks
+powershell -ExecutionPolicy Bypass -File Run_Benchmark.ps1 -Setup
 ```
 
-Khi terminal hiển thị thông báo tương tự:
+- Kết quả đo: `results/Benchmark_Results/`
+- Kế hoạch thực thi, mở bằng SSMS: `results/Execution_Plans/`
+- Ảnh chụp: `results/Screenshots/`
 
-```text
-FitLife Hub Web dang chay tai http://localhost:3000
+Đo xong có thể xóa database này:
+
+```powershell
+sqlcmd -S localhost -E -C -I -b -f 65001 -i 99_Drop_BenchDB.sql
 ```
 
-mở trình duyệt và truy cập:
+## 6. Kiểm thử
 
-**http://localhost:3000**
+**Test chức năng.** Chạy khi database vừa dựng, chưa có hóa đơn hay lượt check-in. Dữ liệu được hoàn lại sau mỗi test.
 
-Giữ terminal đang chạy trong suốt thời gian sử dụng website. Nhấn `Ctrl + C` trong terminal để dừng server.
-
-> Nếu website không kết nối được database, hãy kiểm tra SQL Server đang chạy, cấu hình trong `app/.env`, quyền của `fitlife_app` và việc triển khai các stored procedure/bảng mà ứng dụng gọi.
-
----
-
-## 7. Kiểm thử
-
-### 7.1. Functional test
-
-Các bộ kiểm thử chức năng tập trung vào những nghiệp vụ chính:
-
-- Lập hóa đơn và thanh toán hóa đơn.
-- Đặt lịch PT.
-- Check-in/check-out và các function/trigger liên quan.
-
-Các file test được lưu trong `sql/08_Tests/` hoặc thư mục `tests/` tùy phiên bản repository. Mở file test tương ứng và kiểm tra nội dung trước khi thực thi. Một số test có thể thêm, sửa hoặc rollback dữ liệu; nên chạy trên database kiểm thử.
-
-### 7.2. Concurrency test
-
-Các kịch bản đồng thời được thiết kế để kiểm tra:
-
-- Hai yêu cầu đặt cùng lịch PT.
-- Gửi thanh toán hóa đơn lặp.
-- Nhiều giao dịch cùng cập nhật tồn kho.
-- Nhiều yêu cầu check-in xảy ra đồng thời.
-
-Các test cần thiết lập nhiều session SQL Server và thực hiện đúng hướng dẫn trong từng file test.
-
-### 7.3. Kiểm tra thao tác tạo hóa đơn từ website
-
-1. Khởi động web và đăng nhập nếu hệ thống yêu cầu.
-2. Tạo một hóa đơn bằng dữ liệu hội viên/sản phẩm hợp lệ.
-3. Ghi nhận mã hóa đơn hiển thị trên website.
-4. Kiểm tra `dbo.HOADON` và `dbo.CHITIETBANHANG` trong database `FitLifeHub`.
-5. Đối chiếu mã hóa đơn, tổng tiền và chi tiết sản phẩm để xác nhận dữ liệu đã được lưu.
-
-Ví dụ truy vấn kiểm tra:
-
-```sql
-USE FitLifeHub;
-GO
-
-SELECT TOP (20) *
-FROM dbo.HOADON
-ORDER BY MaHD DESC;
-
-SELECT TOP (50) *
-FROM dbo.CHITIETBANHANG
-ORDER BY MaCTBH DESC;
+```powershell
+cd tests/Functional
+Get-ChildItem Test_*.sql | ForEach-Object {
+    sqlcmd -S localhost -E -C -I -b -f 65001 -i $_.Name
+    "$($_.Name): ma thoat $LASTEXITCODE"
+}
 ```
 
-Tên cột sắp xếp có thể khác nếu schema thực tế thay đổi; đối chiếu với Data Dictionary khi cần.
+Mã thoát `0` là đạt.
 
----
+**Test đồng thời.** Chạy từ thư mục gốc. Test này **ghi dữ liệu thật** vào `FitLifeHub`, nên hãy sao lưu trước hoặc dựng lại database sau khi chạy.
 
-## 8. Benchmark hiệu năng
+```powershell
+powershell -ExecutionPolicy Bypass -File tests/Concurrency/Auto/Run_Concurrency.ps1 -N 20
+```
 
-Benchmark được thiết kế để đo tác động của index, partition và bảo trì dữ liệu. **Chạy benchmark trên database riêng `FitLifeHub_Benchmark`**, không chạy thao tác benchmark phá hủy trên database chính.
+## 7. Lỗi hay gặp
 
-Dữ liệu benchmark theo thiết kế bao gồm:
-
-| Bảng | Quy mô mục tiêu |
-|---|---:|
-| `CHECKIN` | 1.000.000 dòng |
-| `CHECKIN_KhongPartition` | 1.000.000 dòng |
-| `CHITIETBANHANG` | 240.000 dòng |
-| `HOADON` | 120.000 dòng |
-| `HOIVIEN` | 100.000 dòng |
-| `DANGKYGOI` | 80.000 dòng |
-
-Các bộ benchmark bao gồm đo truy vấn có/không có index, có/không partition, kiểm tra partition elimination và thao tác bảo trì partition. Chi tiết lệnh chạy, kết quả đo và phân tích nằm trong:
-
-- `sql/07_Benchmarks/`
-- `reports/Physical_Design/`
-- `results/Benchmark_Results/`
-- `results/Execution_Plans/`
-
-Chỉ chạy script tạo dữ liệu hoặc xóa database benchmark khi đã kiểm tra đúng tên database đích và hiểu tác động của script.
-
----
-
-## 9. Tài liệu thiết kế và kết quả
-
-Các tài liệu quan trọng nằm trong `docs/`:
-
-| Tài liệu | Nội dung |
-|---|---|
-| `DeCuong_DoAn.md` | Đề cương đồ án |
-| `ThietKeMucQuanNiem.md` | Thiết kế mức quan niệm |
-| `ThietKeMucLogic.md` | Thiết kế mức logic |
-| `Physical_Design_Specification.md` | Đặc tả thiết kế vật lý |
-| `Physical_Data_Dictionary.md` | Từ điển dữ liệu |
-| `Physical_Constraint_Design.md` | Thiết kế ràng buộc |
-| `Physical_Index_Design.md` | Thiết kế index |
-| `Physical_Partition_Design.md` | Thiết kế partition |
-| `Programmability_Design.md` | Đặc tả các đối tượng programmable |
-| `Transaction_Concurrency_Design.md` | Giao dịch và xử lý đồng thời |
-| `Functional_Test_Strategy.md` | Chiến lược kiểm thử |
-| `Concurrency_Test_Plan.md` | Kế hoạch kiểm thử đồng thời |
-| `Performance_Benchmark_Plan.md` | Kế hoạch benchmark |
-
-Báo cáo và bằng chứng triển khai được lưu trong `reports/` và `results/`.
-
----
-
-## 10. Cộng tác GitHub
-
-Dự án sử dụng Git để quản lý mã nguồn. Quy trình khuyến nghị:
-
-1. Tạo branch cho chức năng hoặc lỗi cần xử lý.
-2. Thực hiện thay đổi và kiểm thử cục bộ.
-3. Commit với thông điệp ngắn, mô tả đúng nội dung, ví dụ: `feat(sp): add invoice procedure`.
-4. Push branch lên GitHub và tạo Pull Request.
-5. Review thay đổi trước khi merge vào branch tích hợp/chính.
-
-Không commit file `.env`, mật khẩu, dữ liệu cá nhân hoặc thông tin kết nối nhạy cảm.
-
----
-
-## 11. Thành viên nhóm
-
-| MSSV | Họ tên | Vai trò / Phạm vi chính |
+| Biểu hiện | Nguyên nhân | Cách sửa |
 |---|---|---|
-| 24127064 | Lương Minh Khôi | Hội viên: `HOIVIEN`, `DANGKYGOI`, `CHECKIN`, `LICHHENPT` |
-| 24127116 | Phạm Lâm Quyền | Nhóm trưởng; bán hàng: `HOADON`, `CHITIETBANHANG`, `SANPHAM`, `TONKHO` |
-| 24127339 | Trần Nhật Đăng | Chi nhánh và danh mục: `CHINHANH`, `CHINHANH_TIENICH`, `GOIDICHVU`, `GOIPT` |
-| 24127354 | Phan Ngọc Duy | Nhân sự: `NHANVIEN`, `HLV`, `QUANLYCN`, `CONGTAC` |
+| Web báo `ESOCKET` hoặc `Failed to connect to localhost:1433` | Chưa bật cổng 1433 hoặc chưa khởi động lại SQL Server | Làm lại bước 3.1 và 3.3 |
+| `Login failed for user 'fitlife_app'` | Sai mật khẩu trong `.env`, hoặc chưa khởi động lại sau khi đổi kiểu đăng nhập | Kiểm tra `app/.env`, làm lại bước 3.2 và 3.3 |
+| Đăng nhập được trước đó, nay báo không mở được database `FitLifeHub` | Database đã được dựng lại hoặc khôi phục, nên mất tài khoản web | Chạy lại đoạn SQL ở bước 3.2 |
+| `Thieu DB_USER hoac DB_PASSWORD` | Chưa tạo file `.env` | Làm lại bước 4 |
+| `EADDRINUSE` khi chạy `npm start` | Cổng 3000 đang được chương trình khác dùng | Đổi `PORT` trong `app/.env` |
+| Lỗi 1934 khi chạy sqlcmd | Thiếu tùy chọn `-I` | Thêm `-I` vào lệnh |
+| `deploy_on.sql` báo ràng buộc đã tồn tại | Đã dựng database trước đó | Xóa database cũ như bước 2 rồi chạy lại |
+| Check-in báo lỗi 54001 | Hội viên không có gói dùng được tại chi nhánh | Lập và thanh toán hóa đơn gói tập trước |
 
----
+## 8. Cấu trúc thư mục
 
-## 12. Thông tin dự án
+```
+deploy_on.sql      Dựng toàn bộ database bằng một lệnh
+app/               Web (Node.js, Express)
+sql/
+  00_Database, 01_Tables, 02_Constraints      Database, bảng, ràng buộc
+  03_Indexes_Partitions                       Phân vùng và chỉ mục
+  04_Procedures_Functions_Triggers            Thủ tục, hàm, trigger, view
+  06_Data                                     Dữ liệu mẫu
+  06_Query_Scenarios                          10 kịch bản sử dụng
+  07_Benchmarks                               Đo hiệu năng
+  08_Security                                 Vai trò và phân quyền
+  09_Maintenance                              Job hằng đêm, script nâng cấp
+tests/             Test chức năng, ràng buộc, đồng thời, tải, phân quyền
+reports/           Báo cáo
+results/           Số liệu đo, kế hoạch thực thi, ảnh chụp
+```
 
-- **Học phần:** CSC12002 – Cơ sở dữ liệu nâng cao
-- **Mã đồ án:** 2627.ADB.01
-- **Nhóm:** 02
-- **Đơn vị:** Trường Đại học Khoa học Tự nhiên – ĐHQG TP.HCM
-- **Database chính:** `FitLifeHub`
-- **Database benchmark:** `FitLifeHub_Benchmark`
-- **Địa chỉ web mặc định (local):** http://localhost:3000
+## 9. Thành viên nhóm
 
+| MSSV | Họ tên | Nhóm bảng thiết kế | Phần thực hiện |
+|---|---|---|---|
+| 24127116 | Phạm Lâm Quyền (nhóm trưởng) | Bán hàng | Thiết kế và viết SQL nền tảng |
+| 24127339 | Trần Nhật Đăng | Chi nhánh và danh mục | Hoàn thiện SQL, kiểm thử, đo hiệu năng |
+| 24127354 | Phan Ngọc Duy | Nhân sự | Web |
+| 24127064 | Lương Minh Khôi | Hội viên | Báo cáo, trang lịch PT |
