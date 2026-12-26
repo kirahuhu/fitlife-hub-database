@@ -2,6 +2,10 @@
 (function initAnalytics() {
   const numFmt = new Intl.NumberFormat('vi-VN');
   const formatVnd = (n) => `${numFmt.format(Number(n || 0))} ₫`;
+  const formatPercent = (n) =>
+    n === undefined || n === null
+      ? '—'
+      : `${Number(n).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
   const formatDate = (v) => {
     if (!v) return '—';
     const d = new Date(v);
@@ -233,7 +237,7 @@
     if (!d.items.length) {
       const tr = document.createElement('tr');
       const td = el('td', 'table-state', 'Chưa có lượt check-in trong ngày đã chọn.');
-      td.colSpan = 3;
+      td.colSpan = 5;
       tr.append(td);
       statsCiTableBody.replaceChildren(tr);
       return;
@@ -245,7 +249,9 @@
         tr.append(
           el('td', '', `${String(r.Gio).padStart(2, '0')}:00`),
           el('td', '', r.TenCN || r.MaCN),
-          el('td', 'num', numFmt.format(Number(r.SoLuotVao || 0)))
+          el('td', 'num', numFmt.format(Number(r.SoLuotVao || 0))),
+          el('td', 'num', r.SucChua ? numFmt.format(r.SucChua) : '—'),
+          el('td', 'num', formatPercent(r.TyLeLapDay))
         );
         return tr;
       })
