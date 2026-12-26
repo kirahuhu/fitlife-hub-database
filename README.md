@@ -230,7 +230,7 @@ sql/
   08_Security                                 Vai trò và phân quyền
   09_Maintenance                              Job hằng đêm, script nâng cấp
 tests/             Test chức năng, ràng buộc, đồng thời, tải, phân quyền
-reports/           Báo cáo cuối (PDF)
+reports/           Báo cáo cuối (PDF, DOCX) và bảng quản lý tiến độ (Excel)
 results/           Số liệu đo, kế hoạch thực thi, ảnh chụp
 ```
 
