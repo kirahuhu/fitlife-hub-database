@@ -445,7 +445,6 @@ const tabPanels = {
   pt: document.getElementById('panel-pt'),
   staff: document.getElementById('panel-staff'),
   stats: document.getElementById('panel-stats'),
-  perf: document.getElementById('panel-perf'),
 };
 
 // Sidebar status
