@@ -14,8 +14,8 @@ GO
 SET NOCOUNT ON;
 SET QUOTED_IDENTIFIER ON;
 GO
--- PT NV0013 dạy 5 buổi trong tháng sau; ngày 16 chuyển từ CN001 sang CN002
-DECLARE @Dau DATE = DATEADD(DAY, 1, EOMONTH(SYSDATETIME()));
+-- PT NV0013 dạy 5 buổi trong tháng trước; ngày 16 chuyển từ CN001 sang CN002
+DECLARE @Dau DATE = DATEADD(DAY, 1, EOMONTH(SYSDATETIME(), -2));
 DECLARE @NgayChuyen DATE = DATEADD(DAY, 15, @Dau), @Gio DATETIME2, @i INT = 1, @MaCN CHAR(5), @MaDKG CHAR(10), @MaHD CHAR(10), @MaLH CHAR(10);
 DECLARE @LoiMa INT, @LoiTin NVARCHAR(400);
 DECLARE @ct dbo.TTp_ChiTietHoaDon;
@@ -36,6 +36,8 @@ BEGIN TRY
     SELECT @MaHD = MaHD FROM @inv;
     INSERT INTO @pay EXEC dbo.sp_ThanhToanHoaDon @MaHD = @MaHD, @HinhThucTT = N'Tiền mặt';
     SELECT @MaDKG = MaDKG FROM dbo.DANGKYGOI WHERE MaHD = @MaHD;
+    -- Giả lập hội viên đã mua gói từ đầu tháng trước, để 5 buổi dạy đều đã diễn ra (RB30)
+    UPDATE dbo.DANGKYGOI SET NgayBD = @Dau, NgayHetHan = DATEADD(DAY, DATEDIFF(DAY, NgayBD, NgayHetHan), @Dau) WHERE MaDKG = @MaDKG;
 
     INSERT INTO @chuyen EXEC dbo.sp_DieuChuyenNV @MaNV = 'NV0013', @MaCN_Moi = 'CN002', @NgayBD = @NgayChuyen;
 

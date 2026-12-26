@@ -150,6 +150,8 @@ BEGIN TRY
         @NgayGioTap = @Lot2, @ThoiLuongPhut = 60;
 
     DECLARE @MaLH2 CHAR(10) = (SELECT MaLH FROM @KQ2);
+    -- Giả lập buổi tập đã diễn ra (RB30): lùi lịch về quá khứ
+    UPDATE dbo.LICHHENPT SET NgayGioTap = DATEADD(DAY, -14, NgayGioTap) WHERE MaLH = @MaLH2;
 
     -- Xác nhận hoàn thành trước (chuyển sang 'Đã hoàn thành')
     EXEC dbo.sp_XacNhanHoanTap @MaLH = @MaLH2, @DiemDanhGia = 5;
