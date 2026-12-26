@@ -47,22 +47,22 @@ BEGIN TRY
     -- ---------------------------------------------------------
     -- 1. CHINHANH (12) — bảng gốc, 12 chi nhánh tại thành phố lớn
     -- ---------------------------------------------------------
-    INSERT INTO dbo.CHINHANH (MaCN, TenCN, DiaChi, SoDT, GioMo, GioDong, TrangThai)
-    SELECT v.MaCN, v.TenCN, v.DiaChi, v.SoDT, v.GioMo, v.GioDong, v.TrangThai
+    INSERT INTO dbo.CHINHANH (MaCN, TenCN, DiaChi, SoDT, GioMo, GioDong, TrangThai, SucChua)
+    SELECT v.MaCN, v.TenCN, v.DiaChi, v.SoDT, v.GioMo, v.GioDong, v.TrangThai, v.SucChua
     FROM (VALUES
-        (N'CN001', N'Trung tâm Hà Nội',      N'123 Lê Lợi, Quận 1, Hà Nội',                 N'0901234567', N'06:00:00', N'22:00:00', N'Đang hoạt động'),
-        (N'CN002', N'Quận 7 TP.HCM',          N'456 Nguyễn Văn Linh, Quận 7, TP.HCM',       N'0901234568', N'07:00:00', N'23:00:00', N'Đang hoạt động'),
-        (N'CN003', N'Đà Nẵng',                N'789 Nguyễn Văn Trỗi, Hải Châu, Đà Nẵng',    N'0901234569', N'06:30:00', N'22:30:00', N'Đang hoạt động'),
-        (N'CN004', N'Hải Phòng',              N'321 Lạch Tray, Lê Chân, Hải Phòng',         N'0901234570', N'07:00:00', N'22:00:00', N'Đang hoạt động'),
-        (N'CN005', N'Cần Thơ',                N'654 Nguyễn Thị Minh Khai, Ninh Kiều, Cần Thơ', N'0901234571', N'06:00:00', N'21:30:00', N'Đang hoạt động'),
-        (N'CN006', N'Biên Hòa',               N'987 Trần Huynh, Biên Hòa, Đồng Nai',        N'0901234572', N'07:00:00', N'22:00:00', N'Đang hoạt động'),
-        (N'CN007', N'Huế',                    N'147 Nguyễn Trọng Tạo, Thừa Thiên Huế',      N'0901234573', N'06:30:00', N'21:30:00', N'Đang hoạt động'),
-        (N'CN008', N'Đà Lạt',                 N'258 Hồ Văn Huê, Đà Lạt, Lâm Đồng',          N'0901234574', N'06:00:00', N'22:00:00', N'Đang hoạt động'),
-        (N'CN009', N'Nha Trang',              N'369 Trần Phú, Nha Trang, Khánh Hòa',        N'0901234575', N'07:00:00', N'22:30:00', N'Đang hoạt động'),
-        (N'CN010', N'Vũng Tàu',               N'741 Nguyễn Thị Nhung, Vũng Tàu, Bà Rịa - Vũng Tàu', N'0901234576', N'07:00:00', N'22:00:00', N'Đang hoạt động'),
-        (N'CN011', N'Bắc Ninh',               N'852 Lê Hồng Phong, Bắc Ninh',               N'0901234577', N'07:30:00', N'21:30:00', N'Đang hoạt động'),
-        (N'CN012', N'Thanh Hóa',              N'963 Lê Lợi, Thanh Hóa',                     N'0901234578', N'07:00:00', N'21:00:00', N'Đang hoạt động')
-    ) AS v(MaCN, TenCN, DiaChi, SoDT, GioMo, GioDong, TrangThai)
+        (N'CN001', N'Trung tâm Hà Nội',      N'123 Lê Lợi, Quận 1, Hà Nội',                 N'0901234567', N'06:00:00', N'22:00:00', N'Đang hoạt động', 200),
+        (N'CN002', N'Quận 7 TP.HCM',          N'456 Nguyễn Văn Linh, Quận 7, TP.HCM',       N'0901234568', N'07:00:00', N'23:00:00', N'Đang hoạt động', 200),
+        (N'CN003', N'Đà Nẵng',                N'789 Nguyễn Văn Trỗi, Hải Châu, Đà Nẵng',    N'0901234569', N'06:30:00', N'22:30:00', N'Đang hoạt động', 150),
+        (N'CN004', N'Hải Phòng',              N'321 Lạch Tray, Lê Chân, Hải Phòng',         N'0901234570', N'07:00:00', N'22:00:00', N'Đang hoạt động', 150),
+        (N'CN005', N'Cần Thơ',                N'654 Nguyễn Thị Minh Khai, Ninh Kiều, Cần Thơ', N'0901234571', N'06:00:00', N'21:30:00', N'Đang hoạt động', 150),
+        (N'CN006', N'Biên Hòa',               N'987 Trần Huynh, Biên Hòa, Đồng Nai',        N'0901234572', N'07:00:00', N'22:00:00', N'Đang hoạt động', 150),
+        (N'CN007', N'Huế',                    N'147 Nguyễn Trọng Tạo, Thừa Thiên Huế',      N'0901234573', N'06:30:00', N'21:30:00', N'Đang hoạt động', 150),
+        (N'CN008', N'Đà Lạt',                 N'258 Hồ Văn Huê, Đà Lạt, Lâm Đồng',          N'0901234574', N'06:00:00', N'22:00:00', N'Đang hoạt động', 150),
+        (N'CN009', N'Nha Trang',              N'369 Trần Phú, Nha Trang, Khánh Hòa',        N'0901234575', N'07:00:00', N'22:30:00', N'Đang hoạt động', 150),
+        (N'CN010', N'Vũng Tàu',               N'741 Nguyễn Thị Nhung, Vũng Tàu, Bà Rịa - Vũng Tàu', N'0901234576', N'07:00:00', N'22:00:00', N'Đang hoạt động', 150),
+        (N'CN011', N'Bắc Ninh',               N'852 Lê Hồng Phong, Bắc Ninh',               N'0901234577', N'07:30:00', N'21:30:00', N'Đang hoạt động', 100),
+        (N'CN012', N'Thanh Hóa',              N'963 Lê Lợi, Thanh Hóa',                     N'0901234578', N'07:00:00', N'21:00:00', N'Đang hoạt động', 100)
+    ) AS v(MaCN, TenCN, DiaChi, SoDT, GioMo, GioDong, TrangThai, SucChua)
     WHERE NOT EXISTS (SELECT 1 FROM dbo.CHINHANH c WHERE c.MaCN = v.MaCN);
 
     -- ---------------------------------------------------------

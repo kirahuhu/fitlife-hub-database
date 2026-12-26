@@ -313,7 +313,8 @@ BEGIN
         SoDT     VARCHAR(10)   NOT NULL,
         GioMo    TIME          NOT NULL,
         GioDong  TIME          NOT NULL,
-        TrangThai NVARCHAR(20) NOT NULL
+        TrangThai NVARCHAR(20) NOT NULL,
+        SucChua  INT           NOT NULL  -- số người tối đa cùng lúc, dùng tính tỷ lệ lấp đầy
     );
 END
 

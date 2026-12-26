@@ -31,8 +31,8 @@
 --     - sp_BaoCao_CheckInKhungGio: ngày đã tổng hợp đọc bảng tổng hợp, ngày
 --       chưa tổng hợp (thường là hôm nay) đọc trực tiếp CHECKIN.
 --
--- Chưa làm: "tỷ lệ lấp đầy" cần sức chứa phòng tập, 16 bảng hiện tại chưa có
--- thuộc tính này (ThietKeMucQuanNiem phần III đã ghi điều kiện này).
+-- (3) Tỷ lệ lấp đầy (%) = lượt vào trong giờ / CHINHANH.SucChua * 100, tính ngay khi
+--     đọc báo cáo nên đổi sức chứa thì không phải tổng hợp lại.
 -- =====================================================================
 
 USE FitLifeHub;
@@ -239,7 +239,9 @@ BEGIN
     DECLARE @Tu DATETIME2 = CAST(@TuTrucTiep AS DATETIME2),
             @Den DATETIME2 = DATEADD(DAY, 1, CAST(@DenNgay AS DATETIME2));
 
-    SELECT k.Ngay, k.MaCN, c.TenCN, k.Gio, k.SoLuotVao, k.SoHoiVien, k.Nguon
+    SELECT k.Ngay, k.MaCN, c.TenCN, k.Gio, k.SoLuotVao, k.SoHoiVien, k.Nguon,
+           c.SucChua,
+           CAST(k.SoLuotVao * 100.0 / c.SucChua AS DECIMAL(9,2)) AS TyLeLapDay   -- % = lượt vào trong giờ / sức chứa
     FROM (
         SELECT t.Ngay, t.MaCN, t.Gio, t.SoLuotVao, t.SoHoiVien,
                CAST('TONGHOP' AS VARCHAR(10)) AS Nguon

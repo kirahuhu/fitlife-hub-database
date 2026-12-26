@@ -50,7 +50,7 @@ PRINT N''
 -- =====================================================================
 PRINT N'[PHASE 3] Constraints (PK/FK/UNIQUE/CHECK/DEFAULT)...'
 :r sql/02_Constraints/03_Constraints.sql
-PRINT N'[OK] Constraints created/verified (16 PK, 23 FK, 5 UK, 46 CHECK, 12 DEFAULT).'
+PRINT N'[OK] Constraints created/verified (16 PK, 23 FK, 5 UK, 47 CHECK, 12 DEFAULT).'
 PRINT N''
 
 -- =====================================================================
@@ -208,7 +208,7 @@ PRINT N''
 PRINT N'Deployed Objects Summary:'
 PRINT N'  Database: FitLifeHub'
 PRINT N'  Tables: 16 core tables'
-PRINT N'  Constraints: 16 PK, 23 FK, 5 UK, 46 CHECK, 12 DEFAULT'
+PRINT N'  Constraints: 16 PK, 23 FK, 5 UK, 47 CHECK, 12 DEFAULT'
 PRINT N'  Indexes: 48 business + 6 CHECKIN (partitioned aligned)'
 PRINT N'  Partition: CHECKIN (PF_CheckIn_ByMonth, 13 boundaries, 14 partitions)'
 PRINT N'  Seed Data: 583 rows (11 reference tables)'
