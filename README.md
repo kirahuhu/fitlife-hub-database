@@ -1,460 +1,353 @@
 # FitLife Hub Database Project
 
-> **CSC12002 – Cơ sở dữ liệu nâng cao** | **Mã đồ án: 2627.ADB.01**  
-> **Nhóm 02** – Trường ĐH Khoa học Tự nhiên, ĐHQG TP.HCM  
-> **GVHD:** TS. Vũ Thị Mỹ Hằng, ThS. Tiết Gia Hồng  
+**CSC12002 – Cơ sở dữ liệu nâng cao** · **Mã đồ án:** 2627.ADB.01 · **Nhóm:** 02  
+**Trường:** Đại học Khoa học Tự nhiên – ĐHQG TP.HCM  
+**Giảng viên hướng dẫn:** TS. Vũ Thị Mỹ Hằng, ThS. Tiết Gia Hồng
 
 ---
 
-## 📖 MỤC LỤC
+## 1. Tổng quan dự án
 
-1. [Tổng quan dự án](#-tổng-quan-dự-án)
-2. [Công nghệ](#-công-nghệ)
-3. [Kiến trúc cơ sở dữ liệu](#-kiến-trúc-cơ-sở-dữ-liệu)
-4. [Cấu trúc thư mục](#-cấu-trúc-thư-mục)
-5. [Hướng dẫn bắt đầu](#-hướng-dẫn-bắt-đầu)
-6. [Triển khai cơ sở dữ liệu](#-triển-khai-cơ-sở-dữ-liệu)
-7. [Kiểm thử](#-kiểm-thử)
-8. [Benchmark hiệu năng](#-benchmark-hiệu-năng)
-9. [Tài liệu thiết kế](#-tài-liệu-thiết-kế)
-10. [Quy trình cộng tác GitHub](#-quy-trình-cộng-tác-github)
-11. [Thành viên nhóm](#-thành-viên-nhóm)
+**FitLife Hub** là hệ thống quản lý chuỗi 12 chi nhánh phòng tập. Dự án xây dựng cơ sở dữ liệu quan hệ trên Microsoft SQL Server và ứng dụng web để minh họa, kiểm tra một số nghiệp vụ chính.
 
----
+Các nghiệp vụ tiêu biểu:
 
-## 🎯 TỔNG QUAN DỰ ÁN
+- Quản lý chi nhánh, tiện ích, nhân viên và lịch sử công tác.
+- Quản lý hội viên, đăng ký gói, hạng thành viên và điểm Loyalty.
+- Quản lý sản phẩm, tồn kho, lập hóa đơn và thanh toán.
+- Đặt lịch huấn luyện viên cá nhân (PT), check-in/check-out.
+- Thống kê doanh thu, hiệu suất PT và hoạt động kinh doanh.
 
-**FitLife Hub** là hệ thống quản lý chuỗi 12 chi nhánh phòng tập trên toàn quốc, bao gồm các nghiệp vụ:
+### Các vấn đề thiết kế trọng tâm
 
-- **Quản lý chi nhánh & tiện ích** (12 CN, Gym/Yoga/GroupX/PT/Spa/Sauna/Cửa hàng)
-- **Quản lý nhân sự & điều chuyển công tác** (PT, Lễ tân, Quản lý CN, NV bán hàng)
-- **Quản lý hội viên & đăng ký gói** (Silver/Gold/Platinum, Loyalty 1 điểm/100k VNĐ)
-- **Danh mục gói dịch vụ & sản phẩm** (Gym/Yoga/GroupX/PT 1-1/Spa, Whey/Phụ kiện)
-- **Lập & thanh toán hóa đơn** (Tiền mặt/VNPay/Thẻ, giảm giá, trừ kho 1 lần)
-- **Đặt lịch PT 1-1** (Chống overbooking bằng `sp_getapplock`)
-- **Check-in / Check-out** (QR/RFID, < 50ms tại giờ cao điểm)
-- **Quản lý kho & tồn kho** (Cảnh báo ngưỡng, nhập/xuất/điều chuyển)
-- **Thống kê & Báo cáo quản trị** (Doanh thu, Hiệu suất PT, Tỷ lệ lấp đầy, Hoa hồng)
-
-**5 Vấn đề hiệu năng cần giải quyết:**
-1. Nghẽn Check-in giờ cao điểm (>10k lượt đồng thời, target < 50ms)
-2. Overbooking lịch PT (Race condition đồng thời)
-3. Bùng nổ dữ liệu Log & Báo cáo chậm (>300k rows/tháng)
-4. Tính toán hạng hội viên quá tải (Cộng dồn ChiTieuNam, không quét lại)
-5. Sai lệch hoa hồng PT do lịch sử công tác không chính xác
+1. Tối ưu check-in giờ cao điểm (mục tiêu thiết kế dưới 50 ms).
+2. Ngăn đặt trùng lịch PT khi có nhiều giao dịch đồng thời.
+3. Kiểm soát tăng trưởng dữ liệu và hiệu năng truy vấn báo cáo.
+4. Cập nhật hạng hội viên và điểm Loyalty nhất quán.
+5. Tính hoa hồng PT dựa trên lịch sử công tác chính xác.
 
 ---
 
-## ⚙️ CÔNG NGHỆ
+## 2. Công nghệ sử dụng
 
 | Thành phần | Công nghệ |
-|------------|-----------|
-| **DBMS** | Microsoft SQL Server 2022 Developer (16.0.1230.4) |
-| **Ngôn ngữ** | T-SQL |
-| **Ký tự** | Unicode (NVARCHAR), Tiền tệ DECIMAL(12,0)/DECIMAL(15,0) |
-| **Mã định danh** | CHAR(10) (MaHV, MaGoi, MaSP, MaHD, MaDKG, MaLH, MaNV), CHAR(5) (MaCN), BIGINT IDENTITY (MaCheckIn, MaCTBH) |
-| **Thời gian** | DATETIME2, DATE, TIME |
-| **Phân vùng** | CHECKIN partitioned by TGVao (RANGE RIGHT, 13 boundary, 14 partitions) |
-| **Công cụ** | sqlcmd, SSMS, Git, GitHub |
+|---|---|
+| Hệ quản trị CSDL | Microsoft SQL Server 2022 Developer |
+| Ngôn ngữ CSDL | T-SQL, Unicode (`NVARCHAR`) |
+| Ứng dụng web | Node.js, Express.js |
+| Kết nối web – SQL Server | `mssql` |
+| Cấu hình ứng dụng | `dotenv` |
+| Công cụ | SSMS, VS Code, `sqlcmd`, Git, GitHub |
+
+**Yêu cầu đề nghị:** Windows 10/11, SQL Server 2022 (hoặc phiên bản tương thích đã kiểm thử), SSMS, Node.js 20 LTS trở lên và Git.
 
 ---
 
-## 🏗️ KIẾN TRÚC CƠ SỞ DỮ LIỆU
+## 3. Kiến trúc cơ sở dữ liệu
 
-### 16 Bảng chính thức (4 mảng nghiệp vụ)
+### 3.1. Mô hình dữ liệu
 
-| Mảng | Bảng | Mô tả |
-|------|------|-------|
-| **Hội viên** | `HOIVIEN` | Hồ sơ HV, hạng TV, điểm Loyalty, chi tiêu năm |
-| | `DANGKYGOI` | Đăng ký gói dịch vụ, số buổi PT còn lại |
-| | `CHECKIN` | Log ra/vào (Partitioned by TGVao) |
-| | `LICHHENPT` | Lịch hẹn PT 1-1, trạng thái, đánh giá |
-| **Bán hàng** | `HOADON` | Hóa đơn, tổng tiền, trạng thái, đã trừ kho |
-| | `CHITIETBANHANG` | Dòng chi tiết (XOR: SP hoặc Goi), đơn giá lịch sử |
-| | `SANPHAM` | Danh mục SP bán lẻ, giá, trạng thái KD |
-| | `TONKHO` | Tồn kho theo CN+SP, ngưỡng cảnh báo |
-| **Chi nhánh & Danh mục** | `CHINHANH` | 12 CN, địa chỉ, giờ mở/đóng, trạng thái |
-| | `CHINHANH_TIENICH` | Tiện ích/CSVC tại từng CN (Gym, Yoga, PT, Spa...) |
-| | `GOIDICHVU` | Danh mục gói (Gym, Yoga, GroupX, PT 1-1, Spa) |
-| | `GOIPT` | Chuyên biệt hóa cho gói PT 1-1 (Số buổi) |
-| **Nhân sự** | `NHANVIEN` | NV, chức vụ, lương cơ bản |
-| | `HLV` | Chuyên môn, tỷ lệ hoa hồng (0-100%) |
-| | `QUANLYCN` | Quan hệ 1-1 NV quản lý - CN |
-| | `CONGTAC` | Lịch sử điều chuyển NV giữa CN (khóa ghép 3 cột) |
+Cơ sở dữ liệu gồm **16 bảng chính**, chia thành 4 nhóm nghiệp vụ:
 
-### 38 Ràng buộc nghiệp vụ (RB01–RB38)
-- Định danh HV (RB01-RB02), Hạng TV (RB03), Loyalty/Chi tiêu (RB04-RB06)
-- Chi nhánh/Tiện ích (RB07-RB08), Gói dịch vụ/PT (RB09-RB10)
-- Sản phẩm/Tồn kho (RB11-RB16), Hóa đơn/Chi tiết (RB17-RB22)
-- Đăng ký gói (RB23-RB24), Lịch PT (RB25-RB31)
-- Check-in/out (RB32-RB35), Nhân sự/Công tác (RB36-RB38)
+| Nhóm | Các bảng |
+|---|---|
+| Hội viên | `HOIVIEN`, `DANGKYGOI`, `CHECKIN`, `LICHHENPT` |
+| Bán hàng | `HOADON`, `CHITIETBANHANG`, `SANPHAM`, `TONKHO` |
+| Chi nhánh & danh mục | `CHINHANH`, `CHINHANH_TIENICH`, `GOIDICHVU`, `GOIPT` |
+| Nhân sự | `NHANVIEN`, `HLV`, `QUANLYCN`, `CONGTAC` |
 
-### Đối tượng programmable
-| Loại | Số lượng | Danh sách |
-|------|----------|-----------|
-| **Stored Procedure** | 5 | `sp_LapHoaDon`, `sp_ThanhToanHoaDon`, `sp_DatLichPT`, `sp_CheckIn`, `sp_CheckOut` |
-| **Function (inline TVF)** | 2 | `fn_KiemTraQuyenCheckIn`, `fn_LayChiNhanhTheoThoiDiem` |
-| **Trigger** | 1 | `trg_LICHHENPT_KhongTrungLich` |
-| **View** | 4 | `vw_HoVien_GoiHieuLich`, `vw_HoaDon_ThanhToan`, `vw_Checkin_Stats`, `vw_LichSuCongTac` |
-| **Sequence** | 3 | `Seq_MaHD`, `Seq_MaDKG`, `Seq_MaLH` |
-| **TVP** | 1 | `TTp_ChiTietHoaDon` |
+Thiết kế theo dõi **38 ràng buộc nghiệp vụ (RB01–RB38)**, bao phủ định danh hội viên, hạng thành viên, tồn kho, hóa đơn, lịch PT, check-in/out và nhân sự.
 
-### Index & Partition
-- **48 Index** (15 PK CLUSTERED, 1 PK NONCLUSTERED CHECKIN, 27 Nonclustered, 5 Filtered)
-- **CHECKIN Partition**: `PF_CheckIn_ByMonth` / `PS_CheckIn_ByMonth` (RANGE RIGHT, DATETIME2 TGVao, 13 boundary 2026-01-01..2027-01-01, 14 partitions, PRIMARY)
-- **3 CHECKIN core index**: PK (NONCLUSTERED nonpartitioned), CI TGVao (CLUSTERED partitioned), UQ MaHV+TGVao (UNIQUE partitioned aligned)
-- **3 index deviation**: IX_CHECKIN_HV, IX_CHECKIN_CNVao, IX_CHECKIN_ChuaRa – spec yêu cầu Nonaligned nhưng engine tự Aligned
+### 3.2. Các đối tượng CSDL chính
+
+| Loại | Số lượng | Thành phần tiêu biểu |
+|---|---:|---|
+| Stored Procedure | 5 | `sp_LapHoaDon`, `sp_ThanhToanHoaDon`, `sp_DatLichPT`, `sp_CheckIn`, `sp_CheckOut` |
+| Function (inline TVF) | 2 | `fn_KiemTraQuyenCheckIn`, `fn_LayChiNhanhTheoThoiDiem` |
+| Trigger | 1 | `trg_LICHHENPT_KhongTrungLich` |
+| View | 4 | `vw_HoVien_GoiHieuLich`, `vw_HoaDon_ThanhToan`, `vw_Checkin_Stats`, `vw_LichSuCongTac` |
+| Sequence | 3 | `Seq_MaHD`, `Seq_MaDKG`, `Seq_MaLH` |
+| Table-Valued Parameter | 1 | `TTp_ChiTietHoaDon` |
+
+### 3.3. Index và phân vùng
+
+- Thiết kế gồm 48 index: 15 clustered primary key, 1 nonclustered primary key cho `CHECKIN`, 27 nonclustered và 5 filtered index.
+- Bảng `CHECKIN` được partition theo `TGVao`, sử dụng `PF_CheckIn_ByMonth` và `PS_CheckIn_ByMonth` (RANGE RIGHT, 14 partition theo thiết kế).
+- Các index trọng tâm của `CHECKIN` gồm khóa chính nonclustered, clustered index phân vùng theo thời gian và unique index theo hội viên/thời điểm vào.
 
 ---
 
-## 📁 CẤU TRÚC THƯ MỤC
+## 4. Cấu trúc thư mục
 
-```
+```text
 FitLifeHub_Database_Project/
-├── docs/                           # Tài liệu thiết kế (Markdown)
-│   ├── DeCuong_DoAn.md
-│   ├── ThietKeMucQuanNiem.md
-│   ├── ThietKeMucLogic.md
-│   ├── Physical_Design_Specification.md
-│   ├── Physical_Data_Dictionary.md
-│   ├── Physical_Constraint_Design.md
-│   ├── Physical_Index_Design.md
-│   ├── Physical_Partition_Design.md
-│   ├── Programmability_Design.md
-│   ├── Transaction_Concurrency_Design.md
-│   ├── Usage_Scenarios_Specification.md
-│   ├── Functional_Test_Strategy.md
-│   ├── Concurrency_Test_Plan.md
-│   ├── Performance_Benchmark_Plan.md
-│   ├── Benchmark_Data_Design.md
-│   ├── Physical_Design_Traceability_Matrix.md
-│   ├── SQL_Implementation_Roadmap.md
-│   ├── SQL_Implementation_Task_Breakdown.md
-│   ├── GitHub_Collaboration_Guide.md
-│   └── Decision_Log.md
+├── app/                         # Ứng dụng web Node.js/Express
+├── docs/                        # Đề cương và tài liệu thiết kế
 ├── sql/
-│   ├── 00_Database/00_CreateDatabase.sql
-│   ├── 01_Tables/02_CreateTables.sql
-│   ├── 02_Constraints/03_Constraints.sql
-│   ├── 03_Indexes_Partitions/
-│   │   ├── 01_Partitioning_CheckIn.sql
-│   │   ├── 04_Indexes.sql
-│   │   ├── 05_VerifySchema.sql
-│   │   └── Maintenance_Partition_CheckIn.sql
+│   ├── 00_Database/             # Tạo database
+│   ├── 01_Tables/                # Tạo bảng
+│   ├── 02_Constraints/           # PK, FK, CHECK, DEFAULT, UNIQUE
+│   ├── 03_Indexes_Partitions/    # Index và partition
 │   ├── 04_Procedures_Functions_Triggers/
-│   │   ├── 01_TTp_ChiTietHoaDon.sql
-│   │   ├── 02_Seq_MaHD.sql
-│   │   ├── 03_sp_LapHoaDon.sql
-│   │   ├── 04_Sequences_Extra.sql
-│   │   ├── 05_sp_ThanhToanHoaDon.sql
-│   │   ├── 06_sp_DatLichPT.sql
-│   │   ├── 09_functions.sql
-│   │   ├── 10_sp_CheckIn.sql
-│   │   ├── 11_sp_CheckOut.sql
-│   │   ├── 12_trg_LICHHENPT_KhongTrungLich.sql
-│   │   ├── 13_views.sql
-│   │   └── (NEW triggers/SPs pending)
-│   ├── 06_Data/01_SeedReferenceData.sql
-│   ├── 06_Query_Scenarios/ (10 scenario files)
-│   ├── 07_Benchmarks/ (8 SQL + Run_Benchmark.ps1)
-│   ├── 08_Tests/
-│   │   ├── Functional/ (4 test suites)
-│   │   ├── Concurrency/ (4 test cases)
-│   │   └── Performance/ (1 load test)
-│   ├── 09_Maintenance/
-│   ├── 99_Reset_DevOnly.sql
-│   └── README.md
-├── tests/ (legacy - moving to sql/08_Tests/)
-├── reports/
-│   ├── Physical_Design/ (8 reports)
-│   └── Final_Report/Execution_Report.md
-├── results/
-│   ├── Benchmark/, Benchmark_Results/, Execution_Plans/, Logs/, Screenshots/
-├── resources/Diagrams/, Sample_Data/
-├── app/
-├── .vscode/, .kilo/
-├── .gitignore, AGENTS.md, kilo.json, README.md
+│   ├── 06_Data/                  # Dữ liệu mẫu
+│   ├── 06_Query_Scenarios/       # Các kịch bản truy vấn
+│   ├── 07_Benchmarks/            # Bộ đo hiệu năng
+│   └── 08_Tests/                 # Functional, concurrency, performance tests
+├── reports/                      # Báo cáo thiết kế và thực thi
+├── results/                      # Log, kết quả benchmark, execution plan, ảnh
+├── resources/                    # Sơ đồ và dữ liệu tham khảo
+└── README.md
 ```
+
+Tên hoặc vị trí một số thư mục test có thể thay đổi theo phiên bản repository; hãy ưu tiên kiểm tra trực tiếp các thư mục `sql/08_Tests/` và `tests/` trước khi chạy test.
 
 ---
 
-## 🚀 HƯỚNG DẪN BẮT ĐẦU
+## 5. Hướng dẫn triển khai cơ sở dữ liệu
 
-### Yêu cầu hệ thống
-- Windows 10/11 hoặc Windows Server 2019+
-- SQL Server 2022 Developer Edition (hoặc Express)
-- SQL Server Management Studio (SSMS) 19+
-- `sqlcmd` utility (có sẵn với SQL Server)
-- Git 2.40+
+### 5.1. Chuẩn bị SQL Server
 
-### Cài đặt nhanh
-```bash
-# 1. Clone repository
-git clone https://github.com/<org>/FitLifeHub_Database_Project.git
-cd FitLifeHub_Database_Project
+1. Cài đặt và khởi động SQL Server.
+2. Mở SSMS, kết nối tới đúng SQL Server instance trên máy.
+3. Tải hoặc clone toàn bộ repository về máy.
+4. Mở các script trong thư mục `sql/` bằng SSMS hoặc chạy bằng `sqlcmd`.
 
-# 2. Tạo database & schema (chạy lần 1)
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/00_Database/00_CreateDatabase.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/03_Indexes_Partitions/01_Partitioning_CheckIn.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/01_Tables/02_CreateTables.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/02_Constraints/03_Constraints.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/03_Indexes_Partitions/04_Indexes.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/03_Indexes_Partitions/05_VerifySchema.sql
+### 5.2. Thứ tự triển khai lần đầu
 
-# 3. Seed data (583 rows)
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/06_Data/01_SeedReferenceData.sql
+Chạy các script theo thứ tự phụ thuộc dưới đây:
 
-# 4. Deploy programmable objects
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/01_TTp_ChiTietHoaDon.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/02_Seq_MaHD.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/03_sp_LapHoaDon.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/04_Sequences_Extra.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/05_sp_ThanhToanHoaDon.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/06_sp_DatLichPT.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/09_functions.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/10_sp_CheckIn.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/11_sp_CheckOut.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/12_trg_LICHHENPT_KhongTrungLich.sql
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i sql/04_Procedures_Functions_Triggers/13_views.sql
-```
+| Bước | Script | Mục đích |
+|---:|---|---|
+| 1 | `sql/00_Database/00_CreateDatabase.sql` | Tạo database `FitLifeHub` |
+| 2 | `sql/03_Indexes_Partitions/01_Partitioning_CheckIn.sql` | Tạo cấu trúc partition cho `CHECKIN` |
+| 3 | `sql/01_Tables/02_CreateTables.sql` | Tạo 16 bảng |
+| 4 | `sql/02_Constraints/03_Constraints.sql` | Tạo các ràng buộc |
+| 5 | `sql/03_Indexes_Partitions/04_Indexes.sql` | Tạo index |
+| 6 | `sql/03_Indexes_Partitions/05_VerifySchema.sql` | Kiểm tra cấu trúc |
+| 7 | `sql/06_Data/01_SeedReferenceData.sql` | Nạp dữ liệu tham chiếu/mẫu |
+| 8 | Các script trong `sql/04_Procedures_Functions_Triggers/` | Tạo procedure, function, trigger, view và sequence |
 
----
+Trong SSMS, chọn **New Query**, mở từng file và thực thi theo thứ tự trên. Đọc kết quả từng bước và xử lý lỗi trước khi chuyển sang bước tiếp theo.
 
-## 🗄️ TRIỂN KHAI CƠ SỞ DỮ LIỆU
-
-### Thứ tự triển khai (Dependency Order)
-
-```
-Phase 1: Foundation
-├── 00_Database/00_CreateDatabase.sql
-├── 03_Indexes_Partitions/01_Partitioning_CheckIn.sql
-├── 01_Tables/02_CreateTables.sql
-├── 02_Constraints/03_Constraints.sql
-├── 03_Indexes_Partitions/04_Indexes.sql
-├── 03_Indexes_Partitions/05_VerifySchema.sql
-└── 06_Data/01_SeedReferenceData.sql
-
-Phase 2: Programmable Objects (idempotent - CREATE OR ALTER)
-├── 04_Procedures_Functions_Triggers/01_TTp_ChiTietHoaDon.sql
-├── 04_Procedures_Functions_Triggers/02_Seq_MaHD.sql
-├── 04_Procedures_Functions_Triggers/03_sp_LapHoaDon.sql
-├── 04_Procedures_Functions_Triggers/04_Sequences_Extra.sql
-├── 04_Procedures_Functions_Triggers/05_sp_ThanhToanHoaDon.sql
-├── 04_Procedures_Functions_Triggers/06_sp_DatLichPT.sql
-├── 04_Procedures_Functions_Triggers/09_functions.sql
-├── 04_Procedures_Functions_Triggers/10_sp_CheckIn.sql
-├── 04_Procedures_Functions_Triggers/11_sp_CheckOut.sql
-├── 04_Procedures_Functions_Triggers/12_trg_LICHHENPT_KhongTrungLich.sql
-├── 04_Procedures_Functions_Triggers/13_views.sql
-└── (NEW triggers/SPs)
-
-Phase 3: Query Scenarios (read-only)
-├── 06_Query_Scenarios/Scenario_01..10.sql
-
-Phase 4: Tests
-├── 08_Tests/Functional/*.sql
-├── 08_Tests/Concurrency/*.sql
-
-Phase 5: Benchmark (DB riêng FitLifeHub_Benchmark)
-├── 07_Benchmarks/01_Create_BenchDB.sql
-├── 07_Benchmarks/02_Generate_BenchData.sql
-├── 07_Benchmarks/03_Validate_BenchData.sql
-├── 07_Benchmarks/04_Benchmark_Index.sql
-├── 07_Benchmarks/05_Benchmark_Partition.sql
-├── 07_Benchmarks/06_Recheck_Anomaly.sql
-├── 07_Benchmarks/07_Benchmark_Maintenance.sql
-├── 07_Benchmarks/99_Drop_BenchDB.sql
-└── 07_Benchmarks/Run_Benchmark.ps1
-```
-
-### Lưu ý quan trọng
-- **`03_Constraints.sql`**: CHỈ CHẠY 1 LẦN (fail-fast nếu object đã tồn tại)
-- **Seed data**: Idempotent – chạy lại an toàn (INSERT WHERE NOT EXISTS)
-- **Programmable objects**: `CREATE OR ALTER` – chạy lại an toàn
-- **Benchmark**: Schema `perf` cô lập – cleanup chỉ đụng `perf.*`
-
----
-
-## 🧪 KIỂM THỬ
-
-### Functional Tests (4 suites, 38 cases)
-
-```bash
-# Chạy test suite
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i tests/Functional/Test_sp_LapHoaDon.sql -o results/Logs/Test_sp_LapHoaDon_$(date +%Y%m%d_%H%M%S).log
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i tests/Functional/Test_sp_ThanhToanHoaDon.sql -o results/Logs/Test_sp_ThanhToanHoaDon_$(date +%Y%m%d_%H%M%S).log
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i tests/Functional/Test_sp_DatLichPT.sql -o results/Logs/Test_sp_DatLichPT_$(date +%Y%m%d_%H%M%S).log
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i tests/Functional/Test_CheckIn_Functions_Trigger.sql -o results/Logs/Test_CheckIn_Func_Trigger_$(date +%Y%m%d_%H%M%S).log
-```
-
-**Kết quả mong đợi:**
-- `Test_sp_LapHoaDon`: 15/15 PASS
-- `Test_sp_ThanhToanHoaDon`: 8/8 PASS  
-- `Test_sp_DatLichPT`: 7/7 PASS
-- `Test_CheckIn_Functions_Trigger`: PASS (assertions + trigger guard)
-
-### Concurrency Tests (2-session)
-
-```bash
-# Mở 2 cửa sổ SSMS, chạy song song SessionA.sql & SessionB.sql
-# TC-CONC-01: PT Overbooking → A: SUCCESS, B: 53008
-# TC-CONC-02: Payment Double-Submit → A: SUCCESS, B: Early return
-# TC-CONC-03: Stock Race → A: SUCCESS (stock=0), B: 52006
-# TC-CONC-04: Check-in Concurrent → A: SUCCESS, B: 54002
-```
-
-### Load Test (Optional)
-```bash
-# 10.000 check-in đồng thời
-sqlcmd -S localhost\MSSQL2022 -E -C -b -f 65001 -i tests/Performance/LoadTest_10k_CheckIn.sql
-# Target: Avg < 50ms, 99th percentile < 100ms, 0 deadlock (error 1205)
-```
-
----
-
-## ⚡ BENCHMARK HIỆU NĂNG
-
-Chi tiết kết quả và phân tích: [reports/Physical_Design/Physical_Design_Benchmark_Report.md](reports/Physical_Design/Physical_Design_Benchmark_Report.md).
-
-### Dữ liệu benchmark (DB riêng `FitLifeHub_Benchmark` - clone của `FitLifeHub`)
-
-Đo trên **16 bảng thật** với đúng index/partition của thiết kế; DB chính không bị đụng.
-
-| Bảng | Số dòng |
-|------|--------:|
-| `CHECKIN` (partition theo tháng) | 1,000,000 |
-| `CHECKIN_KhongPartition` (cùng dữ liệu, cùng index, không partition) | 1,000,000 |
-| `CHITIETBANHANG` | 240,000 |
-| `HOADON` | 120,000 |
-| `HOIVIEN` | 100,000 |
-| `DANGKYGOI` | 80,000 |
-| `LICHHENPT` | 78,546 |
-
-### Chạy benchmark
+**Có thể chạy bằng `sqlcmd`** (PowerShell). Thay `YOUR_SQL_SERVER` bằng tên server/instance trên máy đang triển khai:
 
 ```powershell
-cd sql\07_Benchmarks
-# Tạo DB benchmark + sinh dữ liệu + kiểm tra + đo (04, 05, 06) + bảo trì partition (07)
-powershell -ExecutionPolicy Bypass -File Run_Benchmark.ps1 -Setup -Maintenance
-# Xóa DB benchmark khi xong
-sqlcmd -S localhost -E -C -I -b -f 65001 -i 99_Drop_BenchDB.sql
+$server = "YOUR_SQL_SERVER"
+
+sqlcmd -S $server -E -C -b -f 65001 -i "sql\00_Database\00_CreateDatabase.sql"
+sqlcmd -S $server -E -C -b -f 65001 -i "sql\03_Indexes_Partitions\01_Partitioning_CheckIn.sql"
+sqlcmd -S $server -E -C -b -f 65001 -i "sql\01_Tables\02_CreateTables.sql"
+sqlcmd -S $server -E -C -b -f 65001 -i "sql\02_Constraints\03_Constraints.sql"
+sqlcmd -S $server -E -C -b -f 65001 -i "sql\03_Indexes_Partitions\04_Indexes.sql"
+sqlcmd -S $server -E -C -b -f 65001 -i "sql\03_Indexes_Partitions\05_VerifySchema.sql"
+sqlcmd -S $server -E -C -b -f 65001 -i "sql\06_Data\01_SeedReferenceData.sql"
 ```
 
-| Nhóm | Nội dung | Kết quả chính |
-|------|----------|---------------|
-| BM-01..BM-11 | Có / không index (ALTER INDEX DISABLE đúng index cần đo) | Logical reads giảm 8x → 1.000x; phát hiện `IX_CHECKIN_ChuaRa` thiếu `TGRa` |
-| BP-01..BP-06 | Có / không partition CHECKIN | Partition elimination 1/14; điều kiện không sargable làm mất elimination |
-| M-01, M-02 | Bảo trì partition | TRUNCATE partition 0 ms / 63 KB log vs DELETE 1.021 ms / 52.913 KB; `PK_CHECKIN` không aligned chặn TRUNCATE/SWITCH |
-| AN-01, AN-02 | Đo lại 2 số bất thường cũ | 34.872 ms / 91.564 ms không tái hiện (đo lại 15 / 31 ms) |
+Lệnh trên sử dụng Windows Authentication (`-E`). Nếu môi trường dùng SQL Server Authentication, hãy chọn phương thức đăng nhập phù hợp và không ghi mật khẩu trực tiếp vào README hoặc Git.
 
-**Evidence:** `results/Execution_Plans/*.sqlplan`, `results/Benchmark_Results/` (CSV, Summary, log), `results/Screenshots/*.png`.
-Bộ script cũ trên schema `perf` giữ tại `sql/07_Benchmarks/legacy_perf_schema/`.
+### 5.3. Lưu ý khi triển khai
 
----
+- `03_Constraints.sql` được thiết kế để chạy lần đầu; không chạy lặp nếu script không hỗ trợ tạo lại object.
+- Các script programmable object sử dụng `CREATE OR ALTER` có thể được triển khai lại an toàn theo thiết kế.
+- Script seed có cơ chế chống nạp trùng theo thiết kế; vẫn cần kiểm tra nội dung script trước khi chạy lại.
+- Không chạy `99_Reset_DevOnly.sql` trên database có dữ liệu cần giữ lại.
+- Các tác vụ benchmark sử dụng database riêng `FitLifeHub_Benchmark`, không phải database vận hành `FitLifeHub`.
 
-## 📚 TÀI LIỆU THIẾT KẾ
+### 5.4. Cấu hình tài khoản cho ứng dụng web
 
-| File | Mô tả |
-|------|-------|
-| `docs/DeCuong_DoAn.md` | Đề cương đồ án (từ PDF) |
-| `docs/ThietKeMucQuanNiem.md` | Thiết kế mức quan niệm (10 quy trình, 38 RB, tần suất) |
-| `docs/ThietKeMucLogic.md` | Thiết kế mức logic (16 bảng, khóa, PTH, dạng chuẩn, RB chi tiết) |
-| `docs/Physical_Design_Specification.md` | **Spec chính** – Physical design đầy đủ (1198 lines) |
-| `docs/Physical_Data_Dictionary.md` | Data Dictionary 16 bảng + Schema Contract |
-| `docs/Physical_Constraint_Design.md` | Ma trận PK/FK/UK/CHECK/DEFAULT + RB mapping |
-| `docs/Physical_Index_Design.md` | 48 Index chi tiết + deviation + benchmark plan |
-| `docs/Physical_Partition_Design.md` | CHECKIN partition chi tiết + maintenance |
-| `docs/Programmability_Design.md` | 5 SP, 2 TVF, 1 Trigger, 4 Views spec |
-| `docs/Transaction_Concurrency_Design.md` | Isolation level, locking, deadlock prevention |
-| `docs/Usage_Scenarios_Specification.md` | 10 Usage Scenarios (UC-01..UC-10) |
-| `docs/Functional_Test_Strategy.md` | Test strategy + 200+ test cases |
-| `docs/Concurrency_Test_Plan.md` | 4 concurrency test cases chi tiết |
-| `docs/Performance_Benchmark_Plan.md` | Benchmark plan + metrics + reporting |
-| `docs/Benchmark_Data_Design.md` | Perf schema data design (612k rows) |
-| `docs/Physical_Design_Traceability_Matrix.md` | 38 RB → Object/File/Test mapping |
-| `docs/SQL_Implementation_Roadmap.md` | File inventory, dependency order, validation |
-| `docs/SQL_Implementation_Task_Breakdown.md` | Task breakdown cho 4 thành viên (10 tuần) |
-| `docs/GitHub_Collaboration_Guide.md` | Git workflow, naming, review, CI/CD |
-| `docs/Decision_Log.md` | 23 quyết định kỹ thuật đã chốt/pending |
-| `reports/Physical_Design/*.md` | 8 báo cáo chi tiết |
-| `reports/Final_Report/Execution_Report.md` | Lịch sử triển khai & test thực tế |
+Ứng dụng web cần một SQL Server login được ánh xạ tới database user trong `FitLifeHub`. Cấu hình hiện dùng tên đăng nhập `fitlife_app`.
+
+Đảm bảo tài khoản đã được tạo, được cấp quyền cần thiết trên các bảng/view và stored procedure mà ứng dụng sử dụng. Mật khẩu phải được cấu hình riêng trên từng máy; **không đưa mật khẩu thật vào README hoặc repository**.
 
 ---
 
-## 🤝 QUY TRÌNH CỘNG TÁC GITHUB
+## 6. Cài đặt và chạy ứng dụng web
 
-### Branch Strategy
-| Branch | Purpose | Protection |
-|--------|---------|------------|
-| `main` | Production-ready | Required PR, 1 review, CI pass |
-| `develop` | Integration | Merge from feature/fix |
-| `feature/<id>-<desc>` | New feature | From develop |
-| `fix/<id>-<desc>` | Bug fix | From develop/main |
-| `docs/<id>-<desc>` | Documentation | From develop |
+Ứng dụng web nằm trong thư mục `app/`. Các bước dưới đây dành cho máy Windows đã cài Node.js và đã triển khai database theo Mục 5.
 
-### Commit Convention
-```
-<type>(<scope>): <subject>
+### 6.1. Cài đặt thư viện
 
-feat(sp): add sp_DatLichPT with applock
-fix(index): correct IX_CHECKIN_CNVao alignment
-docs(traceability): add RB10 mapping
-test(concurrency): add PT overbooking 2-session
+Mở PowerShell tại thư mục gốc repository:
+
+```powershell
+cd app
+npm install
 ```
 
-### PR Process
-1. Tạo branch từ `develop`
-2. Code + Test local
-3. Commit theo convention
-4. Push & tạo PR vào `develop`
-4. PR Template: Mô tả, Issue link, Test evidence, Checklist
-5. Review: ≥ 1 approve
-6. CI: Syntax check + Test suite pass
-7. Squash & merge → Delete branch
+### 6.2. Tạo cấu hình môi trường
 
-### Code Review Checklist (SQL)
-- [ ] Naming convention đúng
-- [ ] Header comment đầy đủ (Purpose, Input, Output, RB, Tables R/W)
-- [ ] `SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON;` cho filtered index/TVP
-- [ ] `SET XACT_ABORT OFF` + `XACT_STATE()` handling
-- [ ] `TRY...CATCH` với `XACT_STATE()` logic (1/-1/0)
-- [ ] Wrapper error codes (5xxxx) cho doomed/rollback fail
-- [ ] `LEFT(@ErrorMessage, 2048)` trước `THROW`
-- [ ] Không `SELECT *`, không function trên column trong WHERE
-- [ ] `IF NOT EXISTS` / `CREATE OR ALTER` an toàn
-- [ ] Cập nhật `Decision_Log.md` + `Traceability_Matrix.md` nếu cần
+Tạo file `.env` từ file mẫu:
 
----
+```powershell
+Copy-Item .env.example .env
+```
 
-## 👥 THÀNH VIÊN NHÓM
+Mở `app/.env` và điền thông tin kết nối SQL Server theo các biến được khai báo trong `.env.example`. Kiểm tra kỹ server/instance, database (`FitLifeHub`), username và password. Không chia sẻ hoặc commit file `.env`.
 
-| MSSV | Họ tên | Vai trò | Mảng phụ trách (Theo thiết kế logic) |
-|------|--------|---------|--------------------------------------|
-| **24127064** | **Lương Minh Khôi** | Database Engineer | Hội viên: HOIVIEN, DANGKYGOI, CHECKIN, LICHHENPT (RB01-RB06, RB23-RB24, RB32-RB35) |
-| **24127116** | **Phạm Lâm Quyền** (Nhóm trưởng) | Team Lead + DB Engineer | Bán hàng: HOADON, CHITIETBANHANG, SANPHAM, TONKHO (RB11, RB13-RB22) |
-| **24127339** | **Trần Nhật Đăng** | DB Engineer | Chi nhánh & Danh mục: CHINHANH, CHINHANH_TIENICH, GOIDICHVU, GOIPT (RB07-RB10, RB12) |
-| **24127354** | **Phan Ngọc Duy** | DB Engineer | Nhân sự: NHANVIEN, HLV, QUANLYCN, CONGTAC (RB25-RB31, RB36-RB38) |
+### 6.3. Kiểm tra kết nối database
 
-**GVHD:** TS. Vũ Thị Mỹ Hằng (hthvy@fit.hcmus.edu.vn), ThS. Tiết Gia Hồng (tghong@fit.hcmus.edu.vn)
+Tại thư mục `app`, chạy:
 
----
+```powershell
+npm run test:db
+```
 
-## 📄 LICENSE & ACKNOWLEDGMENTS
+Lệnh này chạy script `src/testConnection.js` để kiểm tra kết nối và các thao tác database được định nghĩa trong bài test. Chỉ tiếp tục khi kết quả kiểm tra thành công.
 
-- Dự án môn học **CSC12002 – Cơ sở dữ liệu nâng cao** – HK2 2025-2026
-- Mã đồ án: **2627.ADB.01** – Nhóm 02
-- Trường Đại học Khoa học Tự nhiên, ĐHQG TP.HCM
-- Tài liệu tham khảo: `docs/DeCuong_DoAn.md`, `docs/ThietKeMucQuanNiem.md`, `docs/ThietKeMucLogic.md`
+### 6.4. Khởi động website
+
+```powershell
+npm run dev
+```
+
+Khi terminal hiển thị thông báo tương tự:
+
+```text
+FitLife Hub Web dang chay tai http://localhost:3000
+```
+
+mở trình duyệt và truy cập:
+
+**http://localhost:3000**
+
+Giữ terminal đang chạy trong suốt thời gian sử dụng website. Nhấn `Ctrl + C` trong terminal để dừng server.
+
+> Nếu website không kết nối được database, hãy kiểm tra SQL Server đang chạy, cấu hình trong `app/.env`, quyền của `fitlife_app` và việc triển khai các stored procedure/bảng mà ứng dụng gọi.
 
 ---
 
-## 📞 LIÊN HỆ
+## 7. Kiểm thử
 
-- **Repository:** https://github.com/<org>/FitLifeHub_Database_Project
-- **Issues:** GitHub Issues cho bug/feature request
-- **Discussions:** GitHub Discussions cho thiết kế/kiến trúc
-- **Email GVHD:** hthvy@fit.hcmus.edu.vn, tghong@fit.hcmus.edu.vn
+### 7.1. Functional test
+
+Các bộ kiểm thử chức năng tập trung vào những nghiệp vụ chính:
+
+- Lập hóa đơn và thanh toán hóa đơn.
+- Đặt lịch PT.
+- Check-in/check-out và các function/trigger liên quan.
+
+Các file test được lưu trong `sql/08_Tests/` hoặc thư mục `tests/` tùy phiên bản repository. Mở file test tương ứng và kiểm tra nội dung trước khi thực thi. Một số test có thể thêm, sửa hoặc rollback dữ liệu; nên chạy trên database kiểm thử.
+
+### 7.2. Concurrency test
+
+Các kịch bản đồng thời được thiết kế để kiểm tra:
+
+- Hai yêu cầu đặt cùng lịch PT.
+- Gửi thanh toán hóa đơn lặp.
+- Nhiều giao dịch cùng cập nhật tồn kho.
+- Nhiều yêu cầu check-in xảy ra đồng thời.
+
+Các test cần thiết lập nhiều session SQL Server và thực hiện đúng hướng dẫn trong từng file test.
+
+### 7.3. Kiểm tra thao tác tạo hóa đơn từ website
+
+1. Khởi động web và đăng nhập nếu hệ thống yêu cầu.
+2. Tạo một hóa đơn bằng dữ liệu hội viên/sản phẩm hợp lệ.
+3. Ghi nhận mã hóa đơn hiển thị trên website.
+4. Kiểm tra `dbo.HOADON` và `dbo.CHITIETBANHANG` trong database `FitLifeHub`.
+5. Đối chiếu mã hóa đơn, tổng tiền và chi tiết sản phẩm để xác nhận dữ liệu đã được lưu.
+
+Ví dụ truy vấn kiểm tra:
+
+```sql
+USE FitLifeHub;
+GO
+
+SELECT TOP (20) *
+FROM dbo.HOADON
+ORDER BY MaHD DESC;
+
+SELECT TOP (50) *
+FROM dbo.CHITIETBANHANG
+ORDER BY MaCTBH DESC;
+```
+
+Tên cột sắp xếp có thể khác nếu schema thực tế thay đổi; đối chiếu với Data Dictionary khi cần.
 
 ---
 
-*Last updated: 2026-12-17 | Version 1.0 | FitLife Hub Database Project Team*
+## 8. Benchmark hiệu năng
+
+Benchmark được thiết kế để đo tác động của index, partition và bảo trì dữ liệu. **Chạy benchmark trên database riêng `FitLifeHub_Benchmark`**, không chạy thao tác benchmark phá hủy trên database chính.
+
+Dữ liệu benchmark theo thiết kế bao gồm:
+
+| Bảng | Quy mô mục tiêu |
+|---|---:|
+| `CHECKIN` | 1.000.000 dòng |
+| `CHECKIN_KhongPartition` | 1.000.000 dòng |
+| `CHITIETBANHANG` | 240.000 dòng |
+| `HOADON` | 120.000 dòng |
+| `HOIVIEN` | 100.000 dòng |
+| `DANGKYGOI` | 80.000 dòng |
+
+Các bộ benchmark bao gồm đo truy vấn có/không có index, có/không partition, kiểm tra partition elimination và thao tác bảo trì partition. Chi tiết lệnh chạy, kết quả đo và phân tích nằm trong:
+
+- `sql/07_Benchmarks/`
+- `reports/Physical_Design/`
+- `results/Benchmark_Results/`
+- `results/Execution_Plans/`
+
+Chỉ chạy script tạo dữ liệu hoặc xóa database benchmark khi đã kiểm tra đúng tên database đích và hiểu tác động của script.
+
+---
+
+## 9. Tài liệu thiết kế và kết quả
+
+Các tài liệu quan trọng nằm trong `docs/`:
+
+| Tài liệu | Nội dung |
+|---|---|
+| `DeCuong_DoAn.md` | Đề cương đồ án |
+| `ThietKeMucQuanNiem.md` | Thiết kế mức quan niệm |
+| `ThietKeMucLogic.md` | Thiết kế mức logic |
+| `Physical_Design_Specification.md` | Đặc tả thiết kế vật lý |
+| `Physical_Data_Dictionary.md` | Từ điển dữ liệu |
+| `Physical_Constraint_Design.md` | Thiết kế ràng buộc |
+| `Physical_Index_Design.md` | Thiết kế index |
+| `Physical_Partition_Design.md` | Thiết kế partition |
+| `Programmability_Design.md` | Đặc tả các đối tượng programmable |
+| `Transaction_Concurrency_Design.md` | Giao dịch và xử lý đồng thời |
+| `Functional_Test_Strategy.md` | Chiến lược kiểm thử |
+| `Concurrency_Test_Plan.md` | Kế hoạch kiểm thử đồng thời |
+| `Performance_Benchmark_Plan.md` | Kế hoạch benchmark |
+
+Báo cáo và bằng chứng triển khai được lưu trong `reports/` và `results/`.
+
+---
+
+## 10. Cộng tác GitHub
+
+Dự án sử dụng Git để quản lý mã nguồn. Quy trình khuyến nghị:
+
+1. Tạo branch cho chức năng hoặc lỗi cần xử lý.
+2. Thực hiện thay đổi và kiểm thử cục bộ.
+3. Commit với thông điệp ngắn, mô tả đúng nội dung, ví dụ: `feat(sp): add invoice procedure`.
+4. Push branch lên GitHub và tạo Pull Request.
+5. Review thay đổi trước khi merge vào branch tích hợp/chính.
+
+Không commit file `.env`, mật khẩu, dữ liệu cá nhân hoặc thông tin kết nối nhạy cảm.
+
+---
+
+## 11. Thành viên nhóm
+
+| MSSV | Họ tên | Vai trò / Phạm vi chính |
+|---|---|---|
+| 24127064 | Lương Minh Khôi | Hội viên: `HOIVIEN`, `DANGKYGOI`, `CHECKIN`, `LICHHENPT` |
+| 24127116 | Phạm Lâm Quyền | Nhóm trưởng; bán hàng: `HOADON`, `CHITIETBANHANG`, `SANPHAM`, `TONKHO` |
+| 24127339 | Trần Nhật Đăng | Chi nhánh và danh mục: `CHINHANH`, `CHINHANH_TIENICH`, `GOIDICHVU`, `GOIPT` |
+| 24127354 | Phan Ngọc Duy | Nhân sự: `NHANVIEN`, `HLV`, `QUANLYCN`, `CONGTAC` |
+
+---
+
+## 12. Thông tin dự án
+
+- **Học phần:** CSC12002 – Cơ sở dữ liệu nâng cao
+- **Mã đồ án:** 2627.ADB.01
+- **Nhóm:** 02
+- **Đơn vị:** Trường Đại học Khoa học Tự nhiên – ĐHQG TP.HCM
+- **Database chính:** `FitLifeHub`
+- **Database benchmark:** `FitLifeHub_Benchmark`
+- **Địa chỉ web mặc định (local):** http://localhost:3000
+
