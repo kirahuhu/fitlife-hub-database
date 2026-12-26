@@ -6,7 +6,7 @@
 -- Phạm vi: Chỉ thanh toán/lưu trữ chính. Không tự đổi trạng thái khi đã hủy.
 --          RB06: cộng ChiTieuNam và xét lại HangTV ngay khi thanh toán (chỉ 1 dòng
 --          HOIVIEN, không quét lại hóa đơn cũ).
--- Trạng thái: ĐÃ DEPLOY (xem reports/Final_Report/Bugfix_Report.md).
+-- Trạng thái: ĐÃ DEPLOY.
 -- Sửa 2026-12-17: NgayHetHan = NgayBD + ThoiHan NGÀY (trước đây cộng nhầm THÁNG);
 --                 bổ sung RB24 (nối tiếp gói cùng loại còn hạn).
 -- Sửa 2026-12-19: BỎ cập nhật HangTV (chờ nhóm xác nhận ngưỡng chính thức).

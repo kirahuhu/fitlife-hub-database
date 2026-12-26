@@ -100,8 +100,8 @@ Thứ tự triển khai: `01` → `02` → `03`. Chạy test sau khi deploy và 
 ### Objects nghiệp vụ Phase 2/3 (đã deploy)
 - `04_Procedures_Functions_Triggers/01_TTp_ChiTietHoaDon.sql`, `02_Seq_MaHD.sql`, `03_sp_LapHoaDon.sql`, `04_Sequences_Extra.sql`, `05_sp_ThanhToanHoaDon.sql`, `06_sp_DatLichPT.sql`, `09_functions.sql`, `10_sp_CheckIn.sql`, `11_sp_CheckOut.sql`, `12_trg_LICHHENPT_KhongTrungLich.sql`, `13_views.sql`.
 - Test: `tests/Functional/Test_sp_LapHoaDon.sql`, `Test_sp_ThanhToanHoaDon.sql`, `Test_sp_DatLichPT.sql`, `Test_CheckIn_Functions_Trigger.sql`.
-- Benchmark: `sql/07_Benchmarks/01_Create_BenchDB.sql` → `07_Benchmark_Maintenance.sql`, `99_Drop_BenchDB.sql`, chạy bằng `Run_Benchmark.ps1` (DB riêng `FitLifeHub_Benchmark`, đã đo 18/12/2026; kết quả ở `reports/Physical_Design/Physical_Design_Benchmark_Report.md`). Bộ cũ schema `perf`: `sql/07_Benchmarks/legacy_perf_schema/`.
-- Báo cáo: `reports/Physical_Design/Physical_Design_Report.md`, `Test_Report.md`, `Decision_Log.md`, `Physical_Design_Traceability_Matrix.md`, `Physical_Design_Benchmark_Report.md`, `Runbook_Physical_Design.md`.
+- Benchmark: `sql/07_Benchmarks/01_Create_BenchDB.sql` → `07_Benchmark_Maintenance.sql`, `99_Drop_BenchDB.sql`, chạy bằng `Run_Benchmark.ps1` (DB riêng `FitLifeHub_Benchmark`, đã đo 18/12/2026; kết quả ở `results/Benchmark_Results/`). Bộ cũ schema `perf`: `sql/07_Benchmarks/legacy_perf_schema/`.
+- Báo cáo: `reports/BaoCao_FitLifeHub_Nhom02.pdf`.
 - Lưu ý: XACT_ABORT OFF trong SP để THROW kiểm soát không doomed; khôi phục ON trước COMMIT. Wrapper lỗi transaction: 51015/52010/53010/54010/55010. `HangTV` chưa đổi (thiếu ngưỡng); thời lượng PT mặc định 60 là giả định (schema không có cột duration); 4 bảng lịch sử bổ trợ chưa thêm.
 
 ### Bảo trì partition (file riêng, ngoài luồng 1-7)
@@ -140,8 +140,3 @@ do đó **không triển khai** trong script này.
 - Script index: không drop; chỉ tạo khi chưa tồn tại; CHECKIN index sai config -> `THROW`.
 - Script constraint: fail-fast (không drop constraint); chạy lại báo lỗi nếu đã tồn tại.
 - `.gitignore` không bỏ qua các file `.sql` và `.pdf` của dự án.
-- Không sửa/xóa tài liệu gốc trong thư mục `docs/`.
-
-## Tác giả
-
-Kilo Code — SQL Server Database Engineer (Phase 1: Database Foundation)

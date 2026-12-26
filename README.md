@@ -36,7 +36,7 @@ Ngoài ra có bảng `TONGHOP_CHECKIN_GIO` lưu sẵn số lượt check-in theo
 | Phần mềm | Phiên bản | Dùng để |
 |---|---|---|
 | SQL Server (Developer hoặc Express) | 2022 trở lên, bản nhóm dùng là 2025 | Chạy database |
-| SQL Server Management Studio (SSMS) | 19 trở lên | Xem dữ liệu, chạy demo |
+| SQL Server Management Studio (SSMS) | 19 trở lên | Xem dữ liệu, chạy câu lệnh |
 | sqlcmd | Bản đi kèm SQL Server hoặc SSMS | Dựng database |
 | Node.js | 18 trở lên | Chạy web |
 
@@ -230,7 +230,7 @@ sql/
   08_Security                                 Vai trò và phân quyền
   09_Maintenance                              Job hằng đêm, script nâng cấp
 tests/             Test chức năng, ràng buộc, đồng thời, tải, phân quyền
-reports/           Báo cáo
+reports/           Báo cáo cuối (PDF)
 results/           Số liệu đo, kế hoạch thực thi, ảnh chụp
 ```
 
