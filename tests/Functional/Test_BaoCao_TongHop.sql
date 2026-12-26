@@ -192,7 +192,7 @@ BEGIN TRY
         INSERT @Kq VALUES (N'Case 6: sp_TongHop_CheckIn chạy lại không nhân đôi', 'FAIL', NULL);
 
     -- Case 7: báo cáo hôm qua..hôm nay cho CN001
-    DECLARE @R TABLE (Ngay DATE, MaCN CHAR(5), TenCN NVARCHAR(100), Gio TINYINT, SoLuotVao INT, SoHoiVien INT, Nguon VARCHAR(10));
+    DECLARE @R TABLE (Ngay DATE, MaCN CHAR(5), TenCN NVARCHAR(100), Gio TINYINT, SoLuotVao INT, SoHoiVien INT, Nguon VARCHAR(10), SucChua INT, TyLeLapDay DECIMAL(9,2));
     DECLARE @NgayHN DATE = CAST(@HN AS DATE);
     INSERT INTO @R EXEC dbo.sp_BaoCao_CheckInKhungGio @TuNgay = @NgayHQ, @DenNgay = @NgayHN, @MaCN = N'CN001';
 
@@ -208,9 +208,19 @@ BEGIN TRY
     ELSE
         INSERT @Kq VALUES (N'Case 7: báo cáo ghép tổng hợp (hôm qua) + trực tiếp (hôm nay)', 'FAIL',
                                CONCAT(N'Báo cáo=', @TongBaoCao, N' Gốc=', @TongGoc));
+
+    -- Case 12: tỷ lệ lấp đầy = lượt vào trong giờ / sức chứa * 100, ở cả phần tổng hợp và trực tiếp
+    UPDATE dbo.CHINHANH SET SucChua = 40 WHERE MaCN = N'CN001';
+    DELETE FROM @R;
+    INSERT INTO @R EXEC dbo.sp_BaoCao_CheckInKhungGio @TuNgay = @NgayHQ, @DenNgay = @NgayHN, @MaCN = N'CN001';
+    IF (SELECT COUNT(DISTINCT Nguon) FROM @R) = 2
+       AND NOT EXISTS (SELECT 1 FROM @R WHERE SucChua <> 40 OR TyLeLapDay IS NULL OR TyLeLapDay <> CAST(SoLuotVao * 2.5 AS DECIMAL(9,2)))
+        INSERT @Kq VALUES (N'Case 12: tỷ lệ lấp đầy = lượt vào / sức chứa', 'PASS', NULL);
+    ELSE
+        INSERT @Kq VALUES (N'Case 12: tỷ lệ lấp đầy = lượt vào / sức chứa', 'FAIL', NULL);
 END TRY
 BEGIN CATCH
-    INSERT @Kq VALUES (N'Case 5-7', 'FAIL', CONCAT(ERROR_NUMBER(), N': ', ERROR_MESSAGE()));
+    INSERT @Kq VALUES (N'Case 5-7, 12', 'FAIL', CONCAT(ERROR_NUMBER(), N': ', ERROR_MESSAGE()));
 END CATCH;
 IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
 -- Kết quả ghi vào table variable để không bị ROLLBACK xóa
@@ -243,6 +253,11 @@ SET @Ma = NULL;
 BEGIN TRY EXEC dbo.sp_BaoCao_CheckInKhungGio @TuNgay = @HomNay, @DenNgay = @HomNay, @MaCN = 'CN999'; END TRY BEGIN CATCH SET @Ma = ERROR_NUMBER(); END CATCH;
 INSERT #KetQua VALUES (N'Case 11: chi nhánh không tồn tại -> 66004',
                        CASE WHEN @Ma = 66004 THEN 'PASS' ELSE 'FAIL' END, CONCAT(N'Mã nhận: ', @Ma));
+
+SET @Ma = NULL;
+BEGIN TRY UPDATE dbo.CHINHANH SET SucChua = 0 WHERE MaCN = 'CN001'; END TRY BEGIN CATCH SET @Ma = ERROR_NUMBER(); END CATCH;
+INSERT #KetQua VALUES (N'Case 13: sức chứa phải lớn hơn 0 -> 547',
+                       CASE WHEN @Ma = 547 THEN 'PASS' ELSE 'FAIL' END, CONCAT(N'Mã nhận: ', @Ma));
 GO
 
 -- =====================================================================
@@ -252,7 +267,7 @@ SELECT STT, KetQua, TenCase, GhiChu FROM #KetQua ORDER BY STT;
 
 DECLARE @Fail INT = (SELECT COUNT(*) FROM #KetQua WHERE KetQua = 'FAIL'),
         @Tong INT = (SELECT COUNT(*) FROM #KetQua),
-        @SoCaseCanCo INT = 11;
+        @SoCaseCanCo INT = 13;
 IF @Tong <> @SoCaseCanCo
 BEGIN
     PRINT CONCAT(N'=== Test_BaoCao_TongHop: FAIL - chỉ ghi nhận ', @Tong, N'/', @SoCaseCanCo, N' case ===');

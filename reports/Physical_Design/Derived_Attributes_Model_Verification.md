@@ -249,5 +249,5 @@ Các điểm còn chờ nhóm quyết, chưa đưa vào mô hình:
 - **Hội viên "Ngưng hoạt động"** còn gói hiệu lực có được check-in không? RB32 không nhắc tới
   trạng thái hội viên; hiện tại vẫn cho vào.
 - **Một nhân viên có 2 dòng Kiêm nhiệm đang mở tại cùng một chi nhánh**: hiện chưa chặn.
-- **Tỷ lệ lấp đầy (Q10)**: cần thuộc tính sức chứa phòng tập. 16 bảng hiện tại chưa có
-  thuộc tính này.
+- **Tỷ lệ lấp đầy (Q10)**: dùng thuộc tính `CHINHANH.SucChua` (thêm ngày 26/12/2026).
+  Tỷ lệ = lượt vào trong giờ / sức chứa × 100, tính khi đọc `sp_BaoCao_CheckInKhungGio`, không lưu sẵn.

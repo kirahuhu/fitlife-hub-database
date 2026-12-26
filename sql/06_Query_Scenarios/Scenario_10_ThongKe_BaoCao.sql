@@ -146,20 +146,19 @@ ORDER BY NgayBD DESC;
 GO
 
 -- =====================================================================
--- 10.6 Thống kê check-in: Tỷ lệ lấp đầy phòng (Cần PHONGTAP table - pending)
--- Demo: Lượt check-in / (Sức chứa * Giờ mở cửa)
+-- 10.6 Lượt check-in và tỷ lệ lấp đầy theo khung giờ hôm nay
+-- Tỷ lệ lấp đầy (%) = lượt check-in trong giờ / CHINHANH.SucChua * 100
 -- =====================================================================
-SELECT
-    c.MaCN,
-    cn.TenCN,
-    CAST(c.TGVao AS DATE) AS Ngay,
-    COUNT(*) AS SoLanCheckIn,
-    SUM(CASE WHEN c.TGRa IS NULL THEN 1 ELSE 0 END) AS DangTrongPhong
-FROM dbo.CHECKIN c
-JOIN dbo.CHINHANH cn ON cn.MaCN = c.MaCN
-WHERE CAST(c.TGVao AS DATE) = CAST(SYSDATETIME() AS DATE)
-GROUP BY c.MaCN, cn.TenCN, CAST(c.TGVao AS DATE)
-ORDER BY c.MaCN;
+DECLARE @HomNay DATE = CAST(SYSDATETIME() AS DATE);
+EXEC dbo.sp_BaoCao_CheckInKhungGio @TuNgay = @HomNay, @DenNgay = @HomNay;
+
+-- Số người đang có mặt trong phòng lúc này
+SELECT cn.MaCN, cn.TenCN, COUNT(c.MaHV) AS DangTrongPhong, cn.SucChua,
+       CAST(COUNT(c.MaHV) * 100.0 / cn.SucChua AS DECIMAL(9,2)) AS TyLeLapDayHienTai
+FROM dbo.CHINHANH cn
+LEFT JOIN dbo.CHECKIN c ON c.MaCN = cn.MaCN AND c.TGRa IS NULL
+GROUP BY cn.MaCN, cn.TenCN, cn.SucChua
+ORDER BY cn.MaCN;
 GO
 
 -- =====================================================================
