@@ -5,8 +5,7 @@ obj/
 *.exe
 
 # IDE
-.vscode/*
-!.vscode/extensions.json
+.vscode/
 
 # OS
 Thumbs.db
