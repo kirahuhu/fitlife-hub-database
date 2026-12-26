@@ -1,6 +1,6 @@
 -- =====================================================================
 -- File: 06_Recheck_Anomaly.sql
--- Mục tiêu: Đo lại 2 truy vấn bất thường trong results/Benchmark/Benchmark_Raw.txt
+-- Mục tiêu: Đo lại 2 truy vấn bất thường của lần đo thử đầu tiên
 --   (lần chạy cũ trên schema perf):
 --     Q4  "Check-in by branch"  : CPU 47 ms  nhưng elapsed 34.872 ms
 --     Q10 "Multi-table join"    : CPU 157 ms nhưng elapsed 91.564 ms
